@@ -1,0 +1,179 @@
+.about-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+.about-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 17px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.about-landscape {
+  position: absolute;
+  inset: 0 0 0 40%;
+  z-index: -1;
+  background:
+    linear-gradient(to right, var(--panel), transparent 35%),
+    url('/banner.png') center / cover no-repeat;
+}
+
+.about-landscape img {
+  position: absolute;
+  bottom: -5%;
+  left: 10%;
+  width: min(45%, 300px);
+  max-height: 95%;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(6px 6px 12px #160f0040);
+}
+
+.about-intro {
+  width: 49%;
+  padding: clamp(26px, 3.2vw, 52px);
+}
+
+.about-intro h1 {
+  font-size: clamp(30px, 3.1vw, 46px);
+  letter-spacing: -0.045em;
+  font-weight: 800;
+}
+
+.about-intro h1 span,
+.about-command svg {
+  color: var(--brand);
+}
+
+.about-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0 27px;
+}
+
+.about-details dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.about-details dd {
+  margin: 3px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.about-details > div + div {
+  margin-left: 12px;
+  border-left: 1px solid #ffffff20;
+  padding-left: 24px;
+}
+
+.about-intro .btn {
+  width: fit-content;
+  padding: 12px 19px;
+  font-size: 14px;
+}
+
+.about-intro p {
+  color: #bfc1ca;
+  font-size: 12.5px;
+  margin-top: 12px;
+}
+
+.about-intro code {
+  white-space: nowrap;
+}
+
+.about-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gap);
+}
+
+.about-link > .row {
+  color: var(--dim);
+}
+
+.about-link:hover,
+.about-link:focus-visible {
+  background: #202125;
+  border-color: #494a53;
+}
+
+.about-link:hover > .row,
+.about-link:focus-visible > .row {
+  color: var(--brand);
+}
+
+.about-link p {
+  margin-top: 5px;
+}
+
+.about-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 3px;
+}
+
+.about-command code {
+  color: var(--white);
+}
+
+@media (max-width: 760px) {
+  .about-landscape {
+    position: relative;
+    inset: auto;
+    aspect-ratio: 3.25 / 1;
+    overflow: hidden;
+    background: url('/banner.png') center / cover no-repeat;
+  }
+
+  .about-landscape img {
+    left: 5%;
+    width: 34%;
+  }
+
+  .about-intro {
+    width: 100%;
+    padding: 22px;
+  }
+
+  .about-details {
+    margin: 15px 0 21px;
+  }
+
+  .about-intro .btn {
+    width: 100%;
+    font-size: 13px;
+    padding: 11px 8px;
+  }
+
+  .about-links {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-links .about-link {
+    position: relative;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 13px;
+  }
+
+  .about-link h2 {
+    font-size: 16px;
+    padding-right: 21px;
+  }
+
+  .about-link > .row > svg {
+    position: absolute;
+    top: 20px;
+    right: 15px;
+  }
+}

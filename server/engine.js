@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { checkRelease } from './notifications.js'
 import { currentVersion, defaultFeed, newer } from './releases.js'
+import * as info from './about.js'
 import * as community from './community.js'
 import * as panels from './panels.js'
 import * as moderation from './moderation.js'
@@ -114,7 +115,8 @@ export function createEngine(dataDir, guildId = '', reset = false) {
       return channel.send({ allowedMentions: { parse: [] }, ...options })
     },
   }
-  const runtime = createRuntime(ctx, modules)
+  // The information command stays available independently of module settings.
+  const runtime = createRuntime(ctx, [info, ...modules])
   const instance = randomUUID()
   const status = () => ({ test, guildId, instance, ...runtime.status() })
   let ticking = null

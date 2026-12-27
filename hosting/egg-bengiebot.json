@@ -1,11 +1,11 @@
 {
-  "_comment": "BengieBot 26.0.1 | Eigen Pterodactyl-egg voor een vooraf gebouwde upload.",
+  "_comment": "BengieBot 26.0.2 | Eigen Pterodactyl-egg voor een vooraf gebouwde upload.",
   "meta": {
     "version": "PTDL_v2",
     "update_url": null
   },
   "exported_at": "2026-12-27T00:00:00+00:00",
-  "name": "BengieBot 26.0.1",
+  "name": "BengieBot 26.0.2",
   "author": "bengiebot@example.invalid",
   "description": "Discord-communitybot met dashboard op één Wings-server. Pak de BengieBot-zip uit in /home/container voor de eerste start. Stel de publieke HTTPS-URL en aanmelding via Discord of een wachtwoord in. Zie hosting/EGG.md.",
   "features": [],

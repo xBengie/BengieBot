@@ -4,6 +4,7 @@ import {
   Menu,
   ArrowRight,
   PackageOpen,
+  Info,
   ChevronDown,
   Bell,
   FlaskConical,
@@ -22,6 +23,7 @@ import Editor from './Editor.jsx'
 import { Lab, SettingsPage } from './Lab.jsx'
 import './style.css'
 import Login from './Login.jsx'
+import About from './About.jsx'
 
 const getRoute = () => location.hash.slice(1).split('/')[0] || 'dashboard'
 
@@ -220,6 +222,10 @@ function Shell({ children }) {
                   <a href="#settings">
                     <Settings size={16} />
                     Instellingen
+                  </a>
+                  <a href="#about">
+                    <Info size={16} />
+                    Over BengieBot
                   </a>
                 </div>
               )}
@@ -425,6 +431,8 @@ function App() {
       <Lab />
     ) : route === 'settings' ? (
       <SettingsPage />
+    ) : route === 'about' ? (
+      <About />
     ) : keys.includes(route) || route === 'profile' ? (
       <Editor key={route} id={route} />
     ) : (

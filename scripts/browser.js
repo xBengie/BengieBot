@@ -40,6 +40,32 @@ try {
   await snap('dashboard')
   await page.getByText('Nieuwe leden', { exact: true }).click()
   await page.getByLabel('Periode').selectOption('30')
+  const { about } = server.initial
+  assert.equal(about.version, version)
+  assert.equal(about.developer, 'xBengie')
+  assert.match(about.download, /^https:\/\/github\.com\/xBengie\/BengieBot\/releases\/latest\/?$/i)
+  assert.equal(about.discord, 'https://discord.gg/MS8xuxSxM9')
+  await click('Beheerdersmenu')
+  await page.locator('.dropdown').getByRole('link', { name: 'Over BengieBot' }).click()
+  await page.locator('nav a[href="#about"][aria-current="page"]').waitFor()
+  const info = page.locator('.about-page')
+  await info.getByRole('heading', { level: 1, name: 'Over BengieBot' }).waitFor()
+  await info.getByText(about.developer, { exact: true }).waitFor()
+  await info.getByText(version, { exact: true }).waitFor()
+  await info.getByText('/bengiebot', { exact: true }).waitFor()
+  await info.getByText('BengieBot-Basis-…zip', { exact: true }).waitFor()
+  for (const [label, target] of [
+    ['Download nieuwste versie', about.download],
+    ['Discord & support', about.discord],
+    ['GitHub', about.github],
+    ['Installatiehandleiding', about.guide],
+  ]) {
+    const link = info.getByRole('link', { name: label, exact: true })
+    assert.equal(await link.getAttribute('href'), target)
+    assert.equal(await link.getAttribute('target'), '_blank')
+    assert.match(await link.getAttribute('rel'), /noopener/)
+  }
+  await snap('about')
   await go('tickets')
   await snap('tickets')
   await go('profile')
@@ -192,6 +218,7 @@ try {
     'settings',
     'test',
     'activity',
+    'about',
     ...Object.keys(server.initial.state.config).filter((key) => key !== 'updates'),
   ]
   for (const width of [390, 1090]) {
@@ -200,7 +227,7 @@ try {
       await go(route)
       const extra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       if (extra > 2) errors.push('Horizontale overflow ' + route + ' op ' + width + 'px: ' + extra + 'px')
-      if (route === 'dashboard' || route === 'profile') await snap(route + width)
+      if (['dashboard', 'profile', 'about'].includes(route)) await snap(route + width)
     }
   }
   await go('settings')
@@ -211,7 +238,7 @@ try {
   console.log(
     'Browsercontroles geslaagd op ' +
       routes.length +
-      ' pagina’s. Uploads, updates, instellingen, testscenario’s, tickets en herstel gecontroleerd.',
+      ' pagina’s. Links in Over BengieBot, uploads, updates, instellingen, testscenario’s, tickets en herstel gecontroleerd.',
   )
 } finally {
   await browser?.close()

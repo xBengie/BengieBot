@@ -18,6 +18,7 @@ import {
   currentVersion,
 } from './releases.js'
 import { createEngine } from './engine.js'
+import { about } from './about.js'
 
 const dataDir = resolve(
   process.env.BENGIE_DATA || (hosted ? 'data' : join(process.env.LOCALAPPDATA || homedir(), 'BengieBot')),
@@ -29,7 +30,14 @@ let engine = createEngine(dataDir)
 let busy = false
 const savedConnection = Boolean(process.env.DISCORD_TOKEN && process.env.DISCORD_GUILD_ID)
 let release = releaseInfo(project)
-const dashboard = (req) => ({ ...engine.view(), release, hosted, adminName: req.adminName, savedConnection })
+const dashboard = (req) => ({
+  ...engine.view(),
+  about,
+  release,
+  hosted,
+  adminName: req.adminName,
+  savedConnection,
+})
 app.disable('x-powered-by')
 app.use(originGuard)
 app.use((req, res, next) => {

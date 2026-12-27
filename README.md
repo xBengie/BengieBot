@@ -2,11 +2,17 @@
 
 # BengieBot
 
-**[Download de nieuwste basisversie](https://github.com/xBengie/BengieBot/releases/latest)** · [Installeren op Wings](hosting/EGG.md) · [Zelf testen](#eerst-uitproberen)
+**[Download de nieuwste basisversie](https://github.com/xBengie/BengieBot/releases/latest)** · [Installeren op Wings](hosting/EGG.md) · [Zelf testen](#eerst-uitproberen) · [Discord en support](https://discord.gg/MS8xuxSxM9)
 
 Kies onder **Assets** de zip met de naam **BengieBot-Basis-…zip**. Deze bevat de broncode, de gebouwde webinterface, het Pterodactyl-egg en de digitale handtekening. De automatisch gegenereerde GitHub-archieven met broncode missen de handtekening en de gebouwde interface.
 
 BengieBot beheert één Discord-server tegelijk. In het Nederlandstalige dashboard kun je alle modules instellen en uitproberen met voorbeeldleden. Voor de **testmodus** heb je geen Discord-account of token nodig.
+
+## Over BengieBot
+
+BengieBot is ontwikkeld door **xBengie**. Via **Systeem → Over BengieBot** en het Discord-commando `/bengiebot` vind je de geïnstalleerde versie, de [nieuwste download](https://github.com/xBengie/BengieBot/releases/latest), [Discord en support](https://discord.gg/MS8xuxSxM9), de [broncode](https://github.com/xBengie/BengieBot) en deze handleiding. Alleen degene die het commando gebruikt ziet het antwoord.
+
+Je kiest bij **Modules** welke van de 13 communityfuncties je gebruikt. Ze staan bij een nieuwe installatie aan. Je instellingen blijven bewaard als je een module uitzet. Bestaande giveaways kunnen nog worden afgerond en open tickets blijven afsluitbaar. Automatische DM’s voor tickets, waarschuwingen en updates hebben elk hun eigen instelling.
 
 ## Zelf hosten per community
 
@@ -109,6 +115,7 @@ De velden tussen vierkante haken zijn optioneel. Toegang tot een opdracht hangt 
 
 | Commando | Wie kan dit gebruiken? |
 | --- | --- |
+| `/bengiebot` | Iedereen. Toont de versie, ontwikkelaar en vier links in een privéantwoord, ook als alle communitymodules uitstaan |
 | `/level` en `/invites` | Leden zien hun eigen score en de top tien |
 | `/suggestie tekst` | Leden |
 | `/uitkomst id status [reden]` | Leden met Berichten beheren |
@@ -141,7 +148,7 @@ Voer de opdrachten in PowerShell uit vanuit de projectmap. Draai één instantie
 | `npm.cmd ci` | Installeer de vastgelegde pakketversies bij een nieuwe installatie |
 | `npm.cmd run dev` | Start Vite en de bot op dezelfde lokale poort. De webinterface vernieuwt tijdens het bewerken. Bij serverwijzigingen start Node opnieuw |
 | `npm.cmd test` | Draai de geautomatiseerde tests zonder Discord-token |
-| `npm.cmd run test:ui` | Bouw de interface en test 19 pagina’s met Microsoft Edge in een aparte gegevensmap. Stel eventueel `BROWSER_PATH` in voor een andere Chromium-browser |
+| `npm.cmd run test:ui` | Bouw de interface en test 20 pagina’s met Microsoft Edge in een aparte gegevensmap. Stel eventueel `BROWSER_PATH` in voor een andere Chromium-browser |
 | `npm.cmd run test:https` | Controleer de gehoste aanmelding lokaal met Edge en een tijdelijk testcertificaat. Vereist OpenSSL |
 | `npm.cmd run release` | Bouw als uitgever met de originele privésleutel het ondertekende pakket voor een nieuwe release |
 | `npm.cmd run build` | Bouw de webinterface in `dist` |

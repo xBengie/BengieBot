@@ -30,6 +30,14 @@ test('HTTP-server in testmodus', { timeout: 90_000 }, async (t) => {
     assert.equal((await get()).state.config.purge.max, state.config.purge.max)
   })
 
+  await t.test('het dashboard gebruikt de versie en links van /bengiebot', async () => {
+    const { about } = await import('../server/about.js')
+    assert.deepEqual(initial.about, about)
+    assert.equal(initial.about.version, initial.release.version)
+    assert.equal(initial.about.discord, 'https://discord.gg/MS8xuxSxM9')
+    assert.deepEqual((await get()).about, initial.about)
+  })
+
   const image = await sharp({ create: { width: 120, height: 48, channels: 3, background: '#ff7949' } })
     .png()
     .toBuffer()

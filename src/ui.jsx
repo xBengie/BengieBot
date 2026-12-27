@@ -13,6 +13,7 @@ import {
   Activity,
   FlaskConical,
   Settings,
+  Info,
   PackageOpen,
   Trash2,
   Upload,
@@ -46,6 +47,7 @@ export const nav = {
   purge: ['Purge', Trash2, 'Verwijder meerdere berichten uit een kanaal.', '#ed90b0'],
   profile: ['Botprofiel', Bot, 'Personaliseer de naam, profielfoto en banner van BengieBot.', '#f4df47'],
   settings: ['Instellingen', Settings, 'Beheer je Discord-verbinding, updates en testomgeving.'],
+  about: ['Over BengieBot', Info],
   updates: ['Updates', PackageOpen],
   activity: ['Activiteitenlog', Activity, 'Bekijk de laatste 300 gebeurtenissen van je bot.'],
   modules: ['Modules', Layers, 'Stel elke module apart in en bepaal wat er actief is.'],
@@ -54,7 +56,7 @@ export const groups = [
   ['Algemeen', 'dashboard', 'modules', 'test'],
   ['Community', 'welcome', 'giveaways', 'invites', 'levels', 'tickets', 'suggestions'],
   ['Serverbeheer', 'autorole', 'roles', 'stats', 'embeds', 'dm', 'moderation', 'purge'],
-  ['Systeem', 'profile', 'activity', 'settings'],
+  ['Systeem', 'profile', 'activity', 'settings', 'about'],
 ]
 export const keys = [
   'welcome',
