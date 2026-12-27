@@ -22,7 +22,13 @@ Elke community kan dezelfde broncode downloaden en op haar eigen host draaien. G
 
 Je host de botcode en het dashboard samen op één [Pterodactyl Wings-server](hosting/EGG.md). Eén installatie bedient één Discord-server tegelijk. Toegelaten beheerders gebruiken dezelfde dashboard-URL en zien dezelfde wijzigingen. Zij hoeven zelf niets te installeren. De testmodus is ook gedeeld. Als iemand de live verbinding verbreekt om te testen, gaat de bot voor die Discord-server offline. Voor parallel ontwikkelen kun je de lokale simulator op Windows gebruiken.
 
-Gebruik bij voorkeur [Discord OAuth2](https://docs.discord.com/developers/topics/oauth2) met je eigen lijst van beheerder-ID's. Alleen de scope `identify` wordt gevraagd. Alle toegelaten beheerders krijgen volledig beheer. Het dashboard vraagt geen Discord-wachtwoord. Een optioneel afzonderlijk BengieBot-wachtwoord geeft dezelfde toegang. Laat `BENGIE_ADMIN_PASSWORD` leeg voor uitsluitend Discord-login. Uitloggen of herstarten maakt de betreffende sessie ongeldig. Een sessie duurt maximaal acht uur.
+**Alleen een IP-adres en poort gekregen?** Je hoster kan `http://ip:poort` laten doorverwijzen naar een beveiligd dashboard. Vul bij `BENGIE_PUBLIC_URL` het uiteindelijke HTTPS-adres in. Je kunt ook rechtstreeks `https://ip:poort` gebruiken met een geldig certificaat voor dat IP-adres. Zie [HTTPS met IP-adres en poort](hosting/IP-HTTPS.md).
+
+**Inloggen met Discord** werkt vanaf 26.0.3 standaard met je serverrechten. Vul `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_TOKEN` en `DISCORD_GUILD_ID` in. Laat `DISCORD_ADMIN_IDS` leeg. Alleen de eigenaar en leden met **Administrator** of **Server beheren** op die server krijgen toegang. [Discord OAuth2](https://docs.discord.com/developers/topics/oauth2) vraagt alleen de scope `identify`. De bot controleert de serverrechten.
+
+Wil je zelf kiezen wie inlogt? Vul dan bij `DISCORD_ADMIN_IDS` één of meer gebruikers-ID’s in, gescheiden door komma’s. Alleen die accounts krijgen via Discord toegang. Een bestaande lijst blijft werken. De waarde `manage_guild` doet hetzelfde als een leeg veld en kan niet met ID’s worden gecombineerd.
+
+Elke toegelaten beheerder krijgt volledig beheer. Laat `BENGIE_ADMIN_PASSWORD` leeg voor uitsluitend Discord-login. Een ingevuld wachtwoord geeft ook zonder Discord toegang. Een sessie duurt maximaal acht uur en eindigt bij uitloggen of herstarten.
 
 De benodigde bestanden zijn [het egg](hosting/egg-bengiebot.json), het [startscript](hosting/start.sh) en de gebouwde release. Gebruik de [installatiehandleiding](hosting/EGG.md) om HTTPS en de redirect-URL in te stellen. Alle Wings-gegevens blijven in `data/`. Nieuwe releases bevatten geen tokens, certificaten of servergegevens.
 
@@ -54,7 +60,7 @@ In de **testmodus** simuleert BengieBot onder meer DM-bezorging, kanaaltoegang e
 2. Schakel op dezelfde pagina onder **Privileged Gateway Intents** de opties **Server Members Intent** en **Message Content Intent** in. Sla op. Discord kan hiervoor [aanvullende goedkeuring vragen](https://docs.discord.com/developers/events/gateway#privileged-intents).
 3. Kies onder **Installation** voor **Guild Install** met de scopes `bot` en `applications.commands`. Selecteer de benodigde rechten uit de tabel hieronder. Kopieer de installatielink en voeg de bot toe aan je server. Zie ook [Discords installatiegids](https://docs.discord.com/developers/quick-start/getting-started).
 4. Zet in de Discord-app de ontwikkelaarsmodus aan. Klik met rechts op het serverpictogram en kies **Server-ID kopiëren**. [Discord toont waar je deze instelling vindt](https://support.discord.com/hc/nl/articles/206346498-Waar-kan-ik-mijn-gebruiker-server-bericht-ID-vinden).
-5. Open **Instellingen** in het dashboard. Vul het bottoken en het server-ID in en verbind. De bot registreert de slashcommando's op die server. Vanaf dit moment hebben acties **echt effect**.
+5. Gebruik je Discord-login met serverrechten? Vul het bottoken en server-ID bij **Startup** of in `.env` in en herstart de server. BengieBot verbindt automatisch met die server. Bij een lokale installatie of handmatige verbinding vul je beide gegevens in via **Instellingen** in het dashboard. Na het verbinden registreert de bot de slashcommando's en hebben acties **echt effect**.
 6. Controleer de modules en wijs de echte Discord-kanalen en rollen toe. Publiceer de ticketknoppen, keuzerollen en losse embeds die je wilt gebruiken. Controleer daarna het **Activiteitenlog** op fouten.
 
 Een token dat je via het dashboard invoert, gebruikt de bot alleen in het geheugen. Na een herstart verbind je opnieuw. Heb je per ongeluk een token gedeeld? Kies **Reset Token** in het Developer Portal en verbind met het nieuwe token.
@@ -162,8 +168,8 @@ De huidige uitgever is [xBengie/BengieBot](https://github.com/xBengie/BengieBot)
 
 1. Verhoog het versienummer, bijvoorbeeld met `npm.cmd version patch --no-git-tag-version`. Werk de documentatie bij en draai de tests.
 2. Voer `npm.cmd run release -- --notes "Korte uitleg van de wijzigingen"` uit op de computer met de sleutel. Controleer de bestanden in `release/`.
-3. Commit de broncode en push de geteste versie. Maak op GitHub een release bij de juiste commit met tag `v` gevolgd door de exacte versie, bijvoorbeeld `v26.0.2`.
-4. Voeg **BengieBot-Basis-26.0.2.zip** en **bengiebot.json** uit `release/` samen toe. Gebruik de werkelijke bestandsnaam uit je build. Voeg desgewenst ook `hosting/egg-bengiebot.json` als los bestand toe. Publiceer als nieuwste stabiele versie. Test de link en kies **Nu controleren** in het dashboard.
+3. Commit de broncode en push de geteste versie. Maak op GitHub een release bij de juiste commit met tag `v` gevolgd door de exacte versie, bijvoorbeeld `v26.0.3`.
+4. Voeg **BengieBot-Basis-26.0.3.zip** en **bengiebot.json** uit `release/` samen toe. Gebruik de werkelijke bestandsnaam uit je build. Voeg desgewenst ook `hosting/egg-bengiebot.json` als los bestand toe. Publiceer als nieuwste stabiele versie. Test de link en kies **Nu controleren** in het dashboard.
 
 ### Gegevens en back-ups
 

@@ -17,6 +17,7 @@ export default function Login({
   onLogin,
   passwordEnabled = true,
   discordEnabled = false,
+  guildAccess = false,
   errorMessage = '',
 }) {
   const password = useRef(null)
@@ -62,7 +63,11 @@ export default function Login({
           <h1 id="login-title">
             Bengie<span>Bot</span>
           </h1>
-          <p>Log in om je Discord-server te beheren.</p>
+          <p>
+            {guildAccess
+              ? 'Log in met een Discord-account dat op deze server de machtiging ‘Server beheren’ heeft.'
+              : 'Log in om je Discord-server te beheren.'}
+          </p>
           {notice && !error && !pending && (
             <p className="login-error login-notice" role="alert">
               <CircleAlert size={16} aria-hidden="true" />

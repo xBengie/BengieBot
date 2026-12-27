@@ -78,7 +78,7 @@ function UpdatePackage() {
         <p>
           {!pendingVersion && 'Kies een ondertekend ZIP-bestand van maximaal 25 MB. '}
           {hosted ? (
-            'De update wordt geïnstalleerd zodra je de server in Pterodactyl herstart.'
+            'De update wordt geïnstalleerd zodra je de server via je hostingpaneel herstart.'
           ) : (
             <>
               Sluit BengieBot af en open <code>Start BengieBot.cmd</code> om de update te installeren.

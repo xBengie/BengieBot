@@ -1,5 +1,14 @@
 import express from 'express'
-import { makeServer, hosted, host, port, website, originGuard, protectDashboard } from './hosting.js'
+import {
+  makeServer,
+  hosted,
+  host,
+  port,
+  website,
+  originGuard,
+  protectDashboard,
+  guildAccess,
+} from './hosting.js'
 import multer from 'multer'
 import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
@@ -35,6 +44,7 @@ const dashboard = (req) => ({
   about,
   release,
   hosted,
+  guildAccess,
   adminName: req.adminName,
   savedConnection,
 })
@@ -180,6 +190,7 @@ app.post('/api/:method', async (req, res) => {
         result = await switchToLive(process.env.DISCORD_TOKEN, process.env.DISCORD_GUILD_ID)
         break
       case 'connect':
+        if (guildAccess) throw new Error('Gebruik de ingestelde Discord-verbinding van deze server.')
         result = await switchToLive(body.token, body.guildId)
         break
       case 'disconnect':

@@ -4,6 +4,7 @@ import { randomBytes, timingSafeEqual, createHash } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import express from 'express'
+import { guildVerifier, isDiscordId } from './guild-access.js'
 
 const definitions = [
   'BENGIE_ADMIN_PASSWORD',
@@ -30,15 +31,26 @@ export const website = hosted ? env.BENGIE_PUBLIC_URL?.replace(/\/$/, '') : 'htt
 const cert = env.BENGIE_TLS_CERT,
   key = env.BENGIE_TLS_KEY
 
+const clientId = env.DISCORD_CLIENT_ID,
+  clientSecret = env.DISCORD_CLIENT_SECRET?.trim(),
+  guildId = env.DISCORD_GUILD_ID,
+  botToken = env.DISCORD_TOKEN?.trim()
+const access = env.DISCORD_ADMIN_IDS?.trim() || ''
+export const guildAccess =
+  hosted &&
+  (access === 'manage_guild' || (!access && Boolean(clientId && clientSecret && botToken && guildId)))
 const adminIds = new Set(
-  (env.DISCORD_ADMIN_IDS || '')
+  (guildAccess ? '' : access)
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
 )
-const clientId = env.DISCORD_CLIENT_ID,
-  clientSecret = env.DISCORD_CLIENT_SECRET
-const discordEnabled = Boolean(clientId && clientSecret && adminIds.size)
+const guildConfigured = isDiscordId(guildId) && Boolean(botToken)
+const discordEnabled = Boolean(
+  isDiscordId(clientId) &&
+  clientSecret &&
+  (guildAccess ? guildConfigured : adminIds.size && [...adminIds].every(isDiscordId)),
+)
 const passwordEnabled = Boolean(env.BENGIE_ADMIN_PASSWORD)
 
 export function makeServer(app, dev) {
@@ -50,11 +62,10 @@ export function makeServer(app, dev) {
     throw new Error(
       'Vul BENGIE_PUBLIC_URL in met de exacte HTTPS-URL zonder pad, bijvoorbeeld https://bot.example.org.',
     )
-  if (clientId || clientSecret || adminIds.size) {
-    const isId = (s) => /^\d{15,20}$/.test(s)
-    if (!discordEnabled || !isId(clientId) || ![...adminIds].every(isId))
-      throw new Error('Controleer DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET en DISCORD_ADMIN_IDS voor OAuth2.')
-  }
+  if (guildAccess && !guildConfigured)
+    throw new Error('Controleer DISCORD_GUILD_ID en DISCORD_TOKEN voor toegang via Discord-serverrechten.')
+  if ((clientId || clientSecret || access) && !discordEnabled)
+    throw new Error('Controleer DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET en DISCORD_ADMIN_IDS voor OAuth2.')
   if (!discordEnabled && !passwordEnabled)
     throw new Error('Configureer Discord OAuth2 of stel BENGIE_ADMIN_PASSWORD in.')
   if (
@@ -98,19 +109,24 @@ function readCookie(req, name = cookieName) {
 export function protectDashboard(app) {
   if (!hosted) return
   const secret = passwordEnabled ? digest(env.BENGIE_ADMIN_PASSWORD) : null
+  const verify = guildAccess ? guildVerifier(guildId, botToken) : null
   const sessions = new Map()
   const failures = []
   const window = 60_000
-  const unauthorized = (res) => res.status(401).json({ login: true, passwordEnabled, discordEnabled })
-  function session(req, res, username) {
+  const unauthorized = (res) =>
+    res
+      .status(401)
+      .json({ login: true, passwordEnabled, discordEnabled, ...(guildAccess && { guildAccess }) })
+  const readCache = 30_000
+  function session(req, res, username, userId, checkedAt = Date.now()) {
     sessions.delete(readCookie(req))
     const id = randomBytes(32).toString('hex')
     const duration = 8 * 3600_000
     if (sessions.size >= 12) sessions.delete(sessions.keys().next().value)
-    sessions.set(id, { username, expiry: Date.now() + duration })
+    sessions.set(id, { username, userId, expiry: Date.now() + duration, nextCheck: checkedAt + readCache })
     res.cookie(cookieName, id, { ...cookieOpts, maxAge: duration })
   }
-  if (discordEnabled) setupDiscordLogin(app, session)
+  if (discordEnabled) setupDiscordLogin(app, session, verify)
   app.post('/api/login', express.json({ limit: '4kb' }), (req, res) => {
     res.set('Cache-Control', 'no-store')
     if (!passwordEnabled) return unauthorized(res)
@@ -130,14 +146,34 @@ export function protectDashboard(app) {
     session(req, res, 'Beheerder')
     res.json({ ok: true })
   })
-  app.use(['/api', '/uploads'], (req, res, next) => {
+  async function check(active) {
+    const checkedAt = Date.now()
+    if (!(await verify(active.userId))) return false
+    active.nextCheck = checkedAt + readCache
+    return true
+  }
+  app.use(['/api', '/uploads'], async (req, res, next) => {
     res.set('Cache-Control', 'no-store')
     const id = readCookie(req)
-    if (!(sessions.get(id)?.expiry > Date.now())) {
+    const active = sessions.get(id)
+    if (!(active?.expiry > Date.now())) {
       sessions.delete(id)
       return unauthorized(res)
     }
-    req.adminName = sessions.get(id).username
+    const reading = req.method === 'GET' || req.method === 'HEAD'
+    if (active.userId && (!reading || active.nextCheck <= Date.now())) {
+      // Share a concurrent refresh across reads only. Every write needs its own fresh decision.
+      if (reading && !active.refresh)
+        active.refresh = check(active).finally(() => {
+          active.refresh = null
+        })
+      const allowed = await (reading ? active.refresh : check(active)).catch(() => false)
+      if (!allowed || sessions.get(id) !== active || active.expiry <= Date.now()) {
+        sessions.delete(id)
+        return unauthorized(res)
+      }
+    }
+    req.adminName = active.username
     next()
   })
   app.post('/api/logout', (req, res) => {
@@ -148,8 +184,9 @@ export function protectDashboard(app) {
 
 // This short-lived cookie must survive the top-level return from Discord.
 // The actual dashboard session is separate and always SameSite=Strict.
-function setupDiscordLogin(app, session) {
+function setupDiscordLogin(app, session, verify) {
   const pending = new Map()
+  let callbacks = 0
   const redirectUri = website + '/auth/discord/callback'
   const name = '__Host-bengie-oauth'
   const cookie = { ...cookieOpts, sameSite: 'lax' }
@@ -193,6 +230,8 @@ function setupDiscordLogin(app, session) {
     )
       return fail()
     if (iss !== undefined && iss !== 'https://discord.com') return fail()
+    if (callbacks >= 8) return fail()
+    callbacks++
     try {
       const body = new URLSearchParams({
         client_id: clientId,
@@ -220,11 +259,16 @@ function setupDiscordLogin(app, session) {
       if (!profile.ok) return fail()
       const user = await profile.json()
       // The OAuth access token is never saved or returned to the frontend.
-      if (!adminIds.has(user.id)) return res.redirect('/?login=denied')
-      session(req, res, user.username || 'Discord-beheerder')
+      if (!isDiscordId(user?.id) || user.bot || user.system) return res.redirect('/?login=denied')
+      const checkedAt = Date.now()
+      const allowed = verify ? await verify(user.id) : adminIds.has(user.id)
+      if (!allowed) return res.redirect('/?login=denied')
+      session(req, res, user.username || 'Discord-beheerder', verify ? user.id : undefined, checkedAt)
       res.redirect('/')
     } catch {
       return fail()
+    } finally {
+      callbacks--
     }
   })
 }

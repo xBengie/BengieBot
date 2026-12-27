@@ -97,6 +97,7 @@ const paths = [
   'hosting/start.sh',
   'hosting/egg-bengiebot.json',
   'hosting/EGG.md',
+  'hosting/IP-HTTPS.md',
 ]
 for (const dir of ['server', 'test', 'scripts', 'src', 'dist/assets']) {
   assert(lstatSync(dir).isDirectory(), dir)

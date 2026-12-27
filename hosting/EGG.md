@@ -25,11 +25,13 @@ Als je provider de server al heeft aangemaakt, controleer dan bij **Startup** of
 
 ## HTTPS instellen
 
-Gebruik een eigen hostnaam voor het dashboard. Vul bij `BENGIE_PUBLIC_URL` het exacte adres in kleine letters in, zonder pad of afsluitende slash. Neem een afwijkende publieke poort op in dit adres.
+**Heb je alleen `http://ip:poort` gekregen?** Vraag je hoster dit adres te laten doorverwijzen naar een beveiligd dashboard via een HTTPS-proxy. Die neemt het beveiligde verkeer aan en stuurt het intern door naar BengieBot. Log alleen in via HTTPS. Vul bij `BENGIE_PUBLIC_URL` het uiteindelijke HTTPS-adres in kleine letters in, inclusief een eventuele afwijkende poort en zonder pad of afsluitende slash.
+
+Zonder domeinnaam kun je ook `https://ip:poort` gebruiken met een [certificaat voor dat IP-adres](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability). Jij of je hoster regelt de aanvraag en vernieuwing. Zie [HTTPS met IP-adres en poort](IP-HTTPS.md) voor de configuratie.
 
 | Situatie | Publieke URL als voorbeeld | Wat je instelt |
 | --- | --- | --- |
-| Rechtstreeks op de toegewezen poort | `https://bot.example.org:30888` | DNS wijst naar de Wings-node. Geef bij `BENGIE_TLS_CERT` en `BENGIE_TLS_KEY` de paden naar het geldige certificaat en de bijbehorende sleutel op, bijvoorbeeld `tls/fullchain.pem` en `tls/privkey.pem`. Herstart BengieBot na certificaatvernieuwing. |
+| Rechtstreeks op de toegewezen poort | `https://bot.example.org:30888` of `https://192.0.2.1:30888` | Geef bij `BENGIE_TLS_CERT` en `BENGIE_TLS_KEY` de paden naar het geldige certificaat en de bijbehorende sleutel op, bijvoorbeeld `tls/fullchain.pem` en `tls/privkey.pem`. Herstart BengieBot na certificaatvernieuwing. |
 | De hoster heeft al een HTTPS-proxy | `https://bot.example.org` | Laat beide TLS-velden leeg. Laat de proxy alle paden doorsturen naar de toegewezen poort via een afgeschermde verbinding. Beperk toegang tot die poort tot de proxy. |
 
 Plaats het certificaat en de privésleutel buiten `dist/`. Dit voorbeeld voor een bestaande Nginx-HTTPS-site veronderstelt dat de proxy de allocation intern kan bereiken op `10.0.0.5:30888`. Vervang dit adres en de poort door de waarden van je hoster. De proxy behoudt de oorspronkelijke hostnaam, overschrijft de protocolheader en laat ruimte voor de update-zip van maximaal 25 MiB plus de uploadgegevens. Zie [Nginx over proxyheaders](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header), [uploadlimieten](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size) en [Express over vertrouwde proxy’s](https://expressjs.com/en/guide/behind-proxies/).
@@ -50,12 +52,16 @@ Houd OAuth-codes, cookies, aanvraaginhoud en inloggegevens uit proxylogs. Laat d
 
 Kies minstens één van de volgende methoden. Beide kunnen tegelijk actief zijn.
 
-**Discord OAuth2**
+**Discord OAuth2 met serverrechten (aanbevolen)**
 
 1. Open je applicatie in het [Discord Developer Portal](https://discord.com/developers/applications). Vul `DISCORD_CLIENT_ID` en `DISCORD_CLIENT_SECRET` in met de waarden van de OAuth2-applicatie.
 2. Voeg bij **OAuth2 → Redirects** de exacte publieke URL plus `/auth/discord/callback` toe. Bij rechtstreeks gebruik van de voorbeeldpoort is dit `https://bot.example.org:30888/auth/discord/callback`. Sla de wijziging op. Zie [Discord over OAuth2 en redirect-URL’s](https://docs.discord.com/developers/topics/oauth2#authorization-code-grant).
-3. Vul `DISCORD_ADMIN_IDS` in met de numerieke Discord-gebruikers-ID’s van de toegelaten beheerders, gescheiden door komma’s. Gebruik je eigen gebruikers-ID om zelf toegang te krijgen.
+3. [Voeg de bot toe aan je server](../README.md#discord-koppelen) en vul `DISCORD_TOKEN` en `DISCORD_GUILD_ID` in. Laat `DISCORD_ADMIN_IDS` leeg. Vanaf 26.0.3 krijgen dan alleen de eigenaar en leden met **Administrator** of **Server beheren** op die server toegang. De login vraagt alleen de scope [`identify`](https://docs.discord.com/developers/topics/oauth2#shared-resources-oauth2-scopes). De bot controleert de [serverrechten](https://docs.discord.com/developers/topics/permissions).
 4. Voor uitsluitend Discord-aanmelding laat je `BENGIE_ADMIN_PASSWORD` leeg in het paneel én in `.env`.
+
+**Discord OAuth2 met vaste gebruikers-ID’s**
+
+Wil je alleen specifieke accounts toelaten of eerst zonder bot-token testen? Vul bij stap 3 in `DISCORD_ADMIN_IDS` hun numerieke gebruikers-ID’s in, gescheiden door komma’s. Zet je eigen ID erbij als je zelf wilt inloggen. Een bestaande lijst blijft werken en vervangt de controle op serverrechten. Om over te stappen op serverrechten maak je dit veld leeg in het paneel én in `.env`, of vul je alleen `manage_guild` in. Combineer `manage_guild` nooit met ID’s.
 
 **Wachtwoord**
 
@@ -65,7 +71,7 @@ Gebruik een uniek `BENGIE_ADMIN_PASSWORD` van 16 tot 512 tekens. Als je alleen d
 
 ## De bot verbinden
 
-Voor automatisch verbinden vul je `DISCORD_TOKEN` en `DISCORD_GUILD_ID` in met het bot-token en het server-ID. De OAuth-instellingen hierboven regelen de toegang van beheerders tot de website. Voor handmatig verbinden laat je beide botvelden leeg en kies je na het aanmelden **Instellingen**. De [projecthandleiding](../README.md) beschrijft de benodigde Discord-rechten en intents.
+Met `DISCORD_TOKEN` en `DISCORD_GUILD_ID` verbindt de bot automatisch. Beide zijn verplicht voor Discord-login met serverrechten. Je kunt dan via het dashboard alleen met die server verbinden. Gebruik je een vaste lijst of alleen een wachtwoord? Dan kun je beide botvelden leeg laten om in testmodus te starten. Verbind later via **Instellingen**. De [projecthandleiding](../README.md#discord-koppelen) beschrijft de benodigde Discord-rechten en intents.
 
 ## Bijwerken met één zip
 

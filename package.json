@@ -1,6 +1,6 @@
 {
   "name": "bengiebot",
-  "version": "26.0.2",
+  "version": "26.0.3",
   "bengieRepository": "xBengie/BengieBot",
   "repository": "github:xBengie/BengieBot",
   "description": "BengieBot met lokaal beheerpaneel en Discord-simulator",

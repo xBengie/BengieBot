@@ -28,8 +28,19 @@ import { CommandForm } from './Editor.jsx'
 import Updates from './Updates.jsx'
 
 export function SettingsPage() {
-  const { test, online, catalog, guildId, request, busy, hosted, logout, adminName, savedConnection } =
-    useApp()
+  const {
+    test,
+    online,
+    catalog,
+    guildId,
+    request,
+    busy,
+    hosted,
+    logout,
+    adminName,
+    savedConnection,
+    guildAccess,
+  } = useApp()
   const [token, tokenSet] = useState(''),
     [id, idSet] = useState('')
   function connect() {
@@ -66,29 +77,37 @@ export function SettingsPage() {
                     >
                       Opnieuw verbinden met Discord
                     </Btn>
-                    <small>Je kunt ook handmatig met andere gegevens verbinden.</small>
+                    <small>
+                      {guildAccess
+                        ? 'Deze installatie is gekoppeld aan één Discord-server.'
+                        : 'Je kunt ook handmatig met andere gegevens verbinden.'}
+                    </small>
                   </>
                 )}
-                <Input
-                  label="Server-ID"
-                  value={id}
-                  onChange={idSet}
-                  inputMode="numeric"
-                  placeholder="Kopieer het ID van je Discord-server"
-                  autoComplete="off"
-                />
-                <Input
-                  label="Bot-token"
-                  value={token}
-                  onChange={tokenSet}
-                  placeholder="Plak je bot-token"
-                  type="password"
-                  autoComplete="new-password"
-                  hint="Alleen in het geheugen. Na een herstart verbind je opnieuw."
-                />
-                <Btn primary icon={Plug} disabled={!token.trim() || !id.trim()} onClick={connect}>
-                  {busy ? 'Bezig…' : 'Verbinden met Discord'}
-                </Btn>
+                {!guildAccess && (
+                  <>
+                    <Input
+                      label="Server-ID"
+                      value={id}
+                      onChange={idSet}
+                      inputMode="numeric"
+                      placeholder="Kopieer het ID van je Discord-server"
+                      autoComplete="off"
+                    />
+                    <Input
+                      label="Bot-token"
+                      value={token}
+                      onChange={tokenSet}
+                      placeholder="Plak je bot-token"
+                      type="password"
+                      autoComplete="new-password"
+                      hint="Alleen in het geheugen. Na een herstart verbind je opnieuw."
+                    />
+                    <Btn primary icon={Plug} disabled={!token.trim() || !id.trim()} onClick={connect}>
+                      {busy ? 'Bezig…' : 'Verbinden met Discord'}
+                    </Btn>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -136,11 +155,14 @@ export function SettingsPage() {
             </Card>
           )}
           {hosted ? (
-            <Card title="Pterodactyl">
-              <p>
-                Je bent ingelogd als {adminName}. De bot en het dashboard draaien op dezelfde server. Gebruik
-                het Pterodactyl-paneel om ze te herstarten.
-              </p>
+            <Card title="Dashboard en hosting">
+              <p>Je bent ingelogd als {adminName}. Herstart de bot en het dashboard via je hostingpaneel.</p>
+              {guildAccess && (
+                <p>
+                  De servereigenaar en iedereen met ‘Server beheren’ of ‘Administrator’ op deze Discord-server
+                  kunnen via Discord inloggen. BengieBot controleert deze rechten opnieuw bij wijzigingen.
+                </p>
+              )}
               <Btn onClick={logout}>Uitloggen</Btn>
             </Card>
           ) : (

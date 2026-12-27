@@ -1,11 +1,11 @@
 {
-  "_comment": "BengieBot 26.0.2 | Eigen Pterodactyl-egg voor een vooraf gebouwde upload.",
+  "_comment": "BengieBot 26.0.3 | Eigen Pterodactyl-egg voor een vooraf gebouwde upload.",
   "meta": {
     "version": "PTDL_v2",
     "update_url": null
   },
   "exported_at": "2026-12-27T00:00:00+00:00",
-  "name": "BengieBot 26.0.2",
+  "name": "BengieBot 26.0.3",
   "author": "bengiebot@example.invalid",
   "description": "Discord-communitybot met dashboard op één Wings-server. Pak de BengieBot-zip uit in /home/container voor de eerste start. Stel de publieke HTTPS-URL en aanmelding via Discord of een wachtwoord in. Zie hosting/EGG.md.",
   "features": [],
@@ -30,7 +30,7 @@
   "variables": [
     {
       "name": "Publieke HTTPS-URL",
-      "description": "Verplicht in dit veld of in .env. Gebruik de volledige HTTPS-URL zonder pad, inclusief een eventuele afwijkende poort.",
+      "description": "Vul hier of in .env het uiteindelijke HTTPS-adres in, zonder pad en met een eventuele afwijkende poort. Gebruik een HTTPS-proxy van je hoster of een geldig certificaat voor je domein of IP-adres.",
       "env_variable": "BENGIE_PUBLIC_URL",
       "default_value": "",
       "user_viewable": true,
@@ -40,7 +40,7 @@
     },
     {
       "name": "Beheerderswachtwoord",
-      "description": "Uniek wachtwoord van 16 tot 512 tekens. Mag leeg blijven als je de drie Discord-inlogvelden volledig hebt ingesteld.",
+      "description": "Laat leeg voor uitsluitend Discord-login. Een uniek wachtwoord van 16 tot 512 tekens geeft ook zonder Discord toegang.",
       "env_variable": "BENGIE_ADMIN_PASSWORD",
       "default_value": "",
       "user_viewable": false,
@@ -50,7 +50,7 @@
     },
     {
       "name": "Discord OAuth-client-ID",
-      "description": "Application ID uit het Discord Developer Portal voor inloggen met Discord. Vul ook het clientgeheim en de beheerder-ID's in.",
+      "description": "Application ID uit het Discord Developer Portal voor inloggen met Discord (scope identify). Vul ook het clientgeheim in en voeg de HTTPS-URL met /auth/discord/callback toe bij OAuth2 → Redirects.",
       "env_variable": "DISCORD_CLIENT_ID",
       "default_value": "",
       "user_viewable": true,
@@ -70,17 +70,17 @@
     },
     {
       "name": "Discord-beheerders",
-      "description": "Numerieke Discord-gebruikers-ID's van toegelaten dashboardbeheerders, gescheiden door komma's.",
+      "description": "Leeg of manage_guild laat de eigenaar en leden met Administrator of Server beheren toe. Vereist bot-token en server-ID. Voor een vaste lijst vul je alleen numerieke gebruikers-ID's in, gescheiden door komma's.",
       "env_variable": "DISCORD_ADMIN_IDS",
       "default_value": "",
       "user_viewable": false,
       "user_editable": false,
-      "rules": "nullable|string|regex:/^[0-9]{15,20}(, *[0-9]{15,20})*$/",
+      "rules": "nullable|string|regex:/^(?:manage_guild$)?(?:[0-9]{15,20}(?:, *[0-9]{15,20})*)?$/D",
       "field_type": "text"
     },
     {
       "name": "Discord-token",
-      "description": "Optioneel. Voor automatisch verbinden zijn zowel het bot-token als het server-ID nodig.",
+      "description": "Bot-token voor automatisch verbinden. Verplicht bij Discord-login met serverrechten, samen met het server-ID.",
       "env_variable": "DISCORD_TOKEN",
       "default_value": "",
       "user_viewable": false,
@@ -90,7 +90,7 @@
     },
     {
       "name": "Discord-server-ID",
-      "description": "Optioneel. Het nummer van de Discord-server voor automatisch verbinden.",
+      "description": "ID van de Discord-server waarmee de bot verbindt en waarop hij de serverrechten controleert. Verplicht bij Discord-login met serverrechten.",
       "env_variable": "DISCORD_GUILD_ID",
       "default_value": "",
       "user_viewable": true,
