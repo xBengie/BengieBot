@@ -1,0 +1,44 @@
+.update-link {
+  margin-bottom: 16px;
+  max-width: 100%;
+}
+
+.update-ready {
+  border: 1px solid #57d79d38;
+  background: #57d79d0d;
+  color: var(--green);
+  font-size: 13px;
+  border-radius: 9px;
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.update-ready span {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.update-error {
+  color: var(--red);
+}
+
+.update-busy svg {
+  animation: rotate 1s linear infinite;
+}
+
+.update-download {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.update-actions .btn {
+  flex: 1 0 auto;
+}
+
+.update-notes {
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+}

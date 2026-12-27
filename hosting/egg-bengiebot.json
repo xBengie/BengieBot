@@ -1,0 +1,122 @@
+{
+  "_comment": "BengieBot 26.0.1 | Eigen Pterodactyl-egg voor een vooraf gebouwde upload.",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": null
+  },
+  "exported_at": "2026-12-27T00:00:00+00:00",
+  "name": "BengieBot 26.0.1",
+  "author": "bengiebot@example.invalid",
+  "description": "Discord-communitybot met dashboard op één Wings-server. Pak de BengieBot-zip uit in /home/container voor de eerste start. Stel de publieke HTTPS-URL en aanmelding via Discord of een wachtwoord in. Zie hosting/EGG.md.",
+  "features": [],
+  "docker_images": {
+    "Node.js 24": "ghcr.io/pterodactyl/yolks:nodejs_24"
+  },
+  "file_denylist": [],
+  "startup": "sh hosting/start.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\"done\":\"BengieBot klaar\"}",
+    "logs": "{}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/ash\nset -eu\nmkdir -p /mnt/server\necho 'Pak de BengieBot-zip uit in de hoofdmap van de server. Stel HTTPS en de aanmeldmethode in voordat je start.'\n",
+      "container": "ghcr.io/pterodactyl/installers:alpine",
+      "entrypoint": "ash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Publieke HTTPS-URL",
+      "description": "Verplicht in dit veld of in .env. Gebruik de volledige HTTPS-URL zonder pad, inclusief een eventuele afwijkende poort.",
+      "env_variable": "BENGIE_PUBLIC_URL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:512|starts_with:https://",
+      "field_type": "text"
+    },
+    {
+      "name": "Beheerderswachtwoord",
+      "description": "Uniek wachtwoord van 16 tot 512 tekens. Mag leeg blijven als je de drie Discord-inlogvelden volledig hebt ingesteld.",
+      "env_variable": "BENGIE_ADMIN_PASSWORD",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|min:16|max:512",
+      "field_type": "text"
+    },
+    {
+      "name": "Discord OAuth-client-ID",
+      "description": "Application ID uit het Discord Developer Portal voor inloggen met Discord. Vul ook het clientgeheim en de beheerder-ID's in.",
+      "env_variable": "DISCORD_CLIENT_ID",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": false,
+      "rules": "nullable|string|regex:/^[0-9]{15,20}$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Discord OAuth-clientgeheim",
+      "description": "Client Secret uit het OAuth2-scherm van de Discord-applicatie.",
+      "env_variable": "DISCORD_CLIENT_SECRET",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:512",
+      "field_type": "text"
+    },
+    {
+      "name": "Discord-beheerders",
+      "description": "Numerieke Discord-gebruikers-ID's van toegelaten dashboardbeheerders, gescheiden door komma's.",
+      "env_variable": "DISCORD_ADMIN_IDS",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|regex:/^[0-9]{15,20}(, *[0-9]{15,20})*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Discord-token",
+      "description": "Optioneel. Voor automatisch verbinden zijn zowel het bot-token als het server-ID nodig.",
+      "env_variable": "DISCORD_TOKEN",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|max:512",
+      "field_type": "text"
+    },
+    {
+      "name": "Discord-server-ID",
+      "description": "Optioneel. Het nummer van de Discord-server voor automatisch verbinden.",
+      "env_variable": "DISCORD_GUILD_ID",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^[0-9]{15,20}$/",
+      "field_type": "text"
+    },
+    {
+      "name": "TLS-certificaat",
+      "description": "Relatief pad naar de PEM-certificaatketen, bijvoorbeeld tls/fullchain.pem. Laat beide TLS-velden leeg voor HTTPS via een reverse proxy.",
+      "env_variable": "BENGIE_TLS_CERT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255",
+      "field_type": "text"
+    },
+    {
+      "name": "TLS-sleutelbestand",
+      "description": "Relatief pad naar het bijbehorende PEM-sleutelbestand, bijvoorbeeld tls/privkey.pem. Vul alleen de bestandsnaam of het pad in.",
+      "env_variable": "BENGIE_TLS_KEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|max:255",
+      "field_type": "text"
+    }
+  ]
+}
