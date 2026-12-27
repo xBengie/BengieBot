@@ -9,6 +9,9 @@ import * as community from './community.js'
 import * as panels from './panels.js'
 import * as moderation from './moderation.js'
 import { createRuntime } from './runtime.js'
+import { planSetup, setupModule } from './module-setup.js'
+import { changeVisibility } from './channel-access.js'
+import { createMemberRole } from './member-roles.js'
 import { embed, upload, idSchema } from './shared.js'
 import { fillDemo, mockCatalog, dayKey, daysAgo } from './demo.js'
 
@@ -30,6 +33,7 @@ const schemas = Object.assign(
       .default({ feedUrl: defaultFeed, notifyOwner: false }),
     profile: z.object({
       name: z.string().trim().min(2).max(32),
+      description: z.string().max(400).optional(),
       avatar: upload.or(z.enum(['/bengie.png', '/bengie-hoofd.png'])),
       banner: upload.or(z.literal('/banner.png')),
     }),
@@ -45,6 +49,7 @@ function makeState(test) {
     Object.assign({ config, activity: [], daily: {} }, ...modules.map((m) => m.initial)),
   )
   if (test) {
+    state.config.profile.description = ''
     fillDemo(state)
     state.ticketSeq = 128
     state.suggestionSeq = 1
@@ -125,7 +130,15 @@ export function createEngine(dataDir, guildId = '', reset = false) {
     runtime,
     uploads,
     status,
-    view: () => ({ ...status(), state, catalog: ctx.catalog() }),
+    view: () => ({
+      ...status(),
+      state,
+      catalog: ctx.catalog(),
+      discordDescription: runtime.description,
+      setupPlans: Object.fromEntries(
+        Object.keys(state.config).map((module) => [module, planSetup(ctx, module)]),
+      ),
+    }),
     async start(token) {
       if (test) for (const m of modules) await m.ready?.(ctx)
       else await runtime.start(token, guildId)
@@ -169,6 +182,8 @@ export function createEngine(dataDir, guildId = '', reset = false) {
       if (typeof key !== 'string' || !Object.hasOwn(schemas, key)) throw new Error('Onbekende module.')
       const config = schemas[key].parse(input)
       const prev = state.config[key]
+      // Older dashboard versions do not include the description in a profile edit.
+      if (key === 'profile' && config.description === undefined) config.description = prev.description
       if (key === 'updates' && prev.feedUrl !== config.feedUrl) {
         state.latestRelease = null
         state.lastReleaseCheck = 0
@@ -201,8 +216,15 @@ export function createEngine(dataDir, guildId = '', reset = false) {
         throw new Error('Ongeldige actie voor deze omgeving.')
       if (type === 'updates.check') return checkRelease(ctx, { manual: true })
       if (!test && !runtime.status().online) throw new Error('Verbind de bot eerst met Discord.')
+      if (type === 'module.setup') return setupModule(ctx, payload)
+      if (type === 'channel.visibility') return changeVisibility(ctx, payload)
+      if (type === 'role.create') return createMemberRole(ctx, payload)
+      if (type === 'profile.fetch') {
+        await runtime.fetchDescription()
+        return { message: 'Beschrijving opgehaald van Discord.' }
+      }
       if (type === 'profile.sync') {
-        await runtime.profile()
+        await runtime.profile(payload)
         log('profile', test ? 'Profiel getest' : 'Discord-profiel bijgewerkt', 'success')
         return { message: test ? 'Profiel getest in de simulator.' : 'Discord-profiel bijgewerkt.' }
       }

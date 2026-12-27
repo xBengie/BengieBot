@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Radio,
   UserRoundCheck,
-  Volume2,
 } from 'lucide-react'
 import {
   useApp,
@@ -35,9 +34,12 @@ import {
   date,
 } from './ui.jsx'
 import Panels from './Panels.jsx'
+import Voice from './Voice.jsx'
+import ModuleSetup from './ModuleSetup.jsx'
+import RoleCreator from './RoleCreator.jsx'
 
 export default function Editor({ id }) {
-  const { test, state, request, act, dirty, confirm } = useApp()
+  const { test, state, request, act, dirty, confirm, setupPlans } = useApp()
   const saved = state.config[id]
   const [draft, setDraft] = useState(null)
   const c = draft || saved
@@ -51,7 +53,11 @@ export default function Editor({ id }) {
   const patch = (values) => setDraft({ ...c, ...values })
   const field = (k) => ({ value: c[k], onChange: (v) => patch({ [k]: v }) })
   async function save(quiet = false) {
-    if (!changed) return true
+    // A reverted draft must not mask channel IDs returned by the next action.
+    if (!changed) {
+      setDraft(null)
+      return true
+    }
     const result = await request('config', { key: id, config: c }, null, quiet)
     if (result) setDraft(null)
     return !!result
@@ -73,7 +79,12 @@ export default function Editor({ id }) {
           : Community
   return (
     <>
-      <Head id={id}>
+      <Head
+        id={id}
+        desc={
+          id === 'profile' ? 'Pas de naam, beschrijving, profielfoto en banner van BengieBot aan.' : undefined
+        }
+      >
         {test && (
           <Btn
             icon={FlaskConical}
@@ -100,7 +111,10 @@ export default function Editor({ id }) {
           <Toggle label="Module actief" {...field('enabled')} />
         </div>
       )}
+      {c.enabled && setupPlans?.[id]?.length > 0 && <ModuleSetup id={id} c={c} execute={execute} />}
       <View {...props} />
+      {!(c.enabled && setupPlans?.[id]?.length > 0) && <ModuleSetup id={id} c={c} execute={execute} />}
+      {['autorole', 'roles', 'tickets', 'dm', 'levels'].includes(id) && <RoleCreator />}
       {changed && (
         <div className="savebar">
           <span>Niet-opgeslagen wijzigingen</span>
@@ -195,51 +209,7 @@ function Community({ id, c, patch, field, execute }) {
         </Card>
       </div>
     )
-  if (id === 'stats')
-    return (
-      <div className="columns">
-        <Card title="Spraakkanalen">
-          {['all', 'humans', 'bots'].map((key, i) => (
-            <div className="subbox" key={key}>
-              <Channel
-                type="voice"
-                label={['Alle leden', 'Leden zonder bots', 'Alleen bots'][i]}
-                placeholder="Geen teller"
-                value={c[key].channelId}
-                onChange={(channelId) => patch({ [key]: { ...c[key], channelId } })}
-              />
-              <Input
-                label="Kanaalnaam"
-                maxLength={88}
-                value={c[key].label}
-                onChange={(label) => patch({ [key]: { ...c[key], label } })}
-              />
-            </div>
-          ))}
-          <Btn icon={RefreshCw} onClick={() => execute('stats.sync')}>
-            Tellers bijwerken
-          </Btn>
-        </Card>
-        <Card title="Voorbeeld in Discord">
-          {['all', 'humans', 'bots'].map(
-            (key, i) =>
-              c[key].channelId && (
-                <div key={key} className="row muted">
-                  <Volume2 size={18} />
-                  {c[key].label.replaceAll(
-                    '{count}',
-                    [catalog.count, catalog.count - catalog.bots, catalog.bots][i],
-                  )}
-                </div>
-              ),
-          )}
-          <p>
-            Gebruik <code>{'{count}'}</code> op de plek van het aantal. BengieBot wijzigt de kanaalnamen
-            automatisch ongeveer elke zes minuten.
-          </p>
-        </Card>
-      </div>
-    )
+  if (id === 'stats') return <Voice c={c} patch={patch} execute={execute} />
   if (id === 'invites')
     return (
       <div className="columns">
@@ -452,11 +422,76 @@ function Giveaways({ c, field, execute }) {
   )
 }
 function Profile({ c, field, execute, patch }) {
-  const { test, release } = useApp()
+  const { test, release, discordDescription } = useApp()
+  const available = test || typeof discordDescription === 'string'
+  const text = available ? (c.description ?? '') : ''
+  const publish = !test && available && text !== discordDescription
+  const question =
+    publish && !text
+      ? 'Je wist de beschrijving op Discord en past het profiel op alle servers aan. Doorgaan?'
+      : 'Dit past het profiel van de bot op alle Discord-servers aan. Doorgaan?'
   return (
     <div className="columns">
       <Card title="Uiterlijk">
         <Input label="Botnaam" maxLength={32} {...field('name')} />
+        {available ? (
+          <>
+            <Input
+              label="Botbeschrijving"
+              area
+              rows={4}
+              maxLength={400}
+              placeholder="Ik help je met tickets, giveaways en keuzerollen."
+              hint={text.length + ' / 400 tekens · Zichtbaar op het Discord-profiel van je bot.'}
+              {...field('description')}
+            />
+            {(text || publish) && (
+              <div className="row wrap">
+                {text && (
+                  <Btn small icon={Trash2} onClick={() => patch({ description: '' })}>
+                    Beschrijving wissen
+                  </Btn>
+                )}
+                {publish && (
+                  <Btn small icon={RefreshCw} onClick={() => patch({ description: discordDescription })}>
+                    Discord-tekst gebruiken
+                  </Btn>
+                )}
+              </div>
+            )}
+            {publish && (
+              <div className="profile-current">
+                <strong>
+                  {text ? 'Huidige beschrijving op Discord' : 'Bij toepassen wis je deze beschrijving'}
+                </strong>
+                <p>{discordDescription || 'Nog geen beschrijving.'}</p>
+                <Btn
+                  small
+                  primary
+                  icon={Send}
+                  onClick={() =>
+                    execute(
+                      'profile.sync',
+                      { description: text, previousDescription: discordDescription, descriptionOnly: true },
+                      text
+                        ? 'Alleen de beschrijving bijwerken op het openbare botprofiel voor alle servers?'
+                        : 'De openbare botbeschrijving op alle servers wissen?',
+                    )
+                  }
+                >
+                  {text ? 'Alleen beschrijving publiceren' : 'Beschrijving op Discord wissen'}
+                </Btn>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="notice">
+            <p>De beschrijving kon niet worden opgehaald en blijft op Discord ongewijzigd.</p>
+            <Btn small icon={RefreshCw} onClick={() => execute('profile.fetch')}>
+              Opnieuw ophalen
+            </Btn>
+          </div>
+        )}
         <div className="row wrap presets">
           {[
             ['/bengie.png', 'Met jas'],
@@ -491,8 +526,8 @@ function Profile({ c, field, execute, patch }) {
           onClick={() =>
             execute(
               'profile.sync',
-              {},
-              test ? null : 'Dit past het profiel van de bot op alle Discord-servers aan. Doorgaan?',
+              publish ? { description: text, previousDescription: discordDescription } : {},
+              test ? null : question,
             )
           }
         >
@@ -509,11 +544,14 @@ function Profile({ c, field, execute, patch }) {
               <span className="apptag">APP</span>
             </h2>
             <p>Communitybot{release?.version && ' · v' + release.version}</p>
+            {text && <p className="profile-description">{text}</p>}
           </div>
         </div>
         <small>
-          Profielfoto en banner gelden voor het botaccount op alle Discord-servers. Je kunt het uiterlijk per
-          embed apart instellen.
+          Dit profiel geldt voor alle servers van je bot.{' '}
+          {test
+            ? 'In de testmodus blijft alles lokaal.'
+            : 'Kies ‘Toepassen op Discord’ om je ontwerp te publiceren.'}
         </small>
       </Card>
     </div>

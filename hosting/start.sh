@@ -36,10 +36,10 @@ signature=$(node -e '
 ')
 
 if [ ! -f "$stamp" ] || [ "$(cat "$stamp")" != "$signature" ] ||
-   ! node -e 'for (const name of ["discord.js", "express", "multer", "zod"]) require.resolve(name); require("sharp")' 2>/dev/null; then
+   ! node -e 'for (const name of ["acme-client", "discord.js", "express", "multer", "zod"]) require.resolve(name); require("sharp")' 2>/dev/null; then
   echo "BengieBot installeert de benodigde pakketten."
   (
-    unset DISCORD_TOKEN BENGIE_ADMIN_PASSWORD DISCORD_CLIENT_SECRET
+    unset DISCORD_TOKEN BENGIE_ADMIN_PASSWORD DISCORD_CLIENT_SECRET BENGIE_DUCKDNS_TOKEN
     npm ci --omit=dev --no-audit --no-fund
   )
   printf '%s\n' "$signature" > "$stamp"

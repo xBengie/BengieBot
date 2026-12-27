@@ -20,17 +20,23 @@ Elke community kan dezelfde broncode downloaden en op haar eigen host draaien. G
 
 ## Installatie op Pterodactyl
 
-Je host de botcode en het dashboard samen op één [Pterodactyl Wings-server](hosting/EGG.md). Eén installatie bedient één Discord-server tegelijk. Toegelaten beheerders gebruiken dezelfde dashboard-URL en zien dezelfde wijzigingen. Zij hoeven zelf niets te installeren. De testmodus is ook gedeeld. Als iemand de live verbinding verbreekt om te testen, gaat de bot voor die Discord-server offline. Voor parallel ontwikkelen kun je de lokale simulator op Windows gebruiken.
+Met **één publieke TCP-poort** kun je BengieBot en het dashboard samen draaien. Vanaf 26.0.4 kan BengieBot zelf HTTPS aanvragen en vernieuwen met een gratis [DuckDNS-naam](https://www.duckdns.org/). Je hebt geen externe tunnel of centrale BengieBot-dienst nodig.
 
-**Alleen een IP-adres en poort gekregen?** Je hoster kan `http://ip:poort` laten doorverwijzen naar een beveiligd dashboard. Vul bij `BENGIE_PUBLIC_URL` het uiteindelijke HTTPS-adres in. Je kunt ook rechtstreeks `https://ip:poort` gebruiken met een geldig certificaat voor dat IP-adres. Zie [HTTPS met IP-adres en poort](hosting/IP-HTTPS.md).
+1. **Uploaden.** Gebruik het [BengieBot-egg](hosting/egg-bengiebot.json). Upload de basis-zip in **Files** en pak hem uit in de hoofdmap van je server.
+2. **Instellen.** Maak bij DuckDNS een eigen naam aan en zet de IPv4 handmatig op het publieke IP-adres van je hoster. Vul bij **Startup** of in `.env` je eigen `BENGIE_PUBLIC_URL=https://jouwnaam.duckdns.org:30888` in met de toegewezen poort. Vul ook `BENGIE_DUCKDNS_TOKEN` in. Zet `BENGIE_ACCEPT_LE_TOS=1` als je akkoord gaat met de [voorwaarden van Let’s Encrypt](https://letsencrypt.org/repository/). Stel daarna de [aanmelding](hosting/EGG.md#aanmelden-bij-het-dashboard) in.
+3. **Starten.** Klik op **Start**. Wacht bij de eerste aanvraag na `BengieBot klaar` ook op `Certificaat actief`. Open daarna je HTTPS-adres. Bewaar de map `.bengie-tls/` met de privésleutels net zo zorgvuldig als je bot-token.
 
-**Inloggen met Discord** werkt vanaf 26.0.3 standaard met je serverrechten. Vul `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_TOKEN` en `DISCORD_GUILD_ID` in. Laat `DISCORD_ADMIN_IDS` leeg. Alleen de eigenaar en leden met **Administrator** of **Server beheren** op die server krijgen toegang. [Discord OAuth2](https://docs.discord.com/developers/topics/oauth2) vraagt alleen de scope `identify`. De bot controleert de serverrechten.
+**Hulp bij het instellen.** Pak de zip ook uit op je eigen pc en dubbelklik op [`hosting/Instellen.html`](hosting/Instellen.html). Deze offline hulp maakt je openbare URL, de exacte Discord-callback, een bot-uitnodiging en een voorbeeld van `.env`. Vul tokens en het clientgeheim alleen op je eigen host in.
+
+Zie de [installatiehandleiding](hosting/EGG.md) voor alle stappen. Gebruik je een kaal IP-adres, eigen certificaat of bestaande HTTPS-proxy? Bekijk dan [de andere HTTPS-opties](hosting/IP-HTTPS.md).
+
+**Inloggen met Discord** werkt standaard met je serverrechten. Vul `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_TOKEN` en `DISCORD_GUILD_ID` in. Laat `DISCORD_ADMIN_IDS` leeg. Alleen de eigenaar en leden met **Administrator** of **Server beheren** op die server krijgen toegang. [Discord OAuth2](https://docs.discord.com/developers/topics/oauth2) vraagt alleen de scope `identify`. De bot controleert de serverrechten.
 
 Wil je zelf kiezen wie inlogt? Vul dan bij `DISCORD_ADMIN_IDS` één of meer gebruikers-ID’s in, gescheiden door komma’s. Alleen die accounts krijgen via Discord toegang. Een bestaande lijst blijft werken. De waarde `manage_guild` doet hetzelfde als een leeg veld en kan niet met ID’s worden gecombineerd.
 
 Elke toegelaten beheerder krijgt volledig beheer. Laat `BENGIE_ADMIN_PASSWORD` leeg voor uitsluitend Discord-login. Een ingevuld wachtwoord geeft ook zonder Discord toegang. Een sessie duurt maximaal acht uur en eindigt bij uitloggen of herstarten.
 
-De benodigde bestanden zijn [het egg](hosting/egg-bengiebot.json), het [startscript](hosting/start.sh) en de gebouwde release. Gebruik de [installatiehandleiding](hosting/EGG.md) om HTTPS en de redirect-URL in te stellen. Alle Wings-gegevens blijven in `data/`. Nieuwe releases bevatten geen tokens, certificaten of servergegevens.
+Alle beheerders gebruiken hetzelfde dashboard. Ook de testmodus is gedeeld. Verbreek je de live verbinding om te testen, dan gaat de bot voor die Discord-server offline. Voor parallel ontwikkelen kun je de lokale simulator op Windows gebruiken.
 
 ## Lokaal starten op Windows
 
@@ -74,7 +80,8 @@ Geef de bot alleen de rechten die je gebruikt. Controleer ook de afzonderlijke k
 | Berichten, embeds, bijlagen en logs | Kanalen bekijken, berichten versturen, berichtgeschiedenis lezen, links insluiten en bestanden bijvoegen |
 | Uitnodigingen volgen | Server beheren. Geef ook Kanalen beheren waar nieuwe uitnodigingen worden gemaakt |
 | Levelrollen, automatische rollen en keuzerollen | Rollen beheren |
-| Serverstatistieken | Kanalen beheren voor de gekozen spraakkanalen |
+| Kanalen maken en zichtbaarheid beheren | Kanalen bekijken, Kanalen beheren en Rollen beheren. Voor spraakkanalen en tellers ook Verbinden (Connect) |
+| Bestaande tellers bijwerken | Kanalen bekijken en Kanalen beheren voor de gekozen spraakkanalen |
 | Tickets | Kanalen beheren en rollen beheren voor de toegang. Zorg dat de gekozen tagrol kan worden vermeld |
 | Purge | Berichten beheren in het doelkanaal |
 | Time-out, kick en ban | Respectievelijk leden modereren, leden verwijderen en leden verbannen |
@@ -82,6 +89,14 @@ Geef de bot alleen de rechten die je gebruikt. Controleer ook de afzonderlijke k
 Gebruik aparte besloten kanalen voor transcripten en moderatielogs. Gebruik voor automatische rollen, levelbeloningen en keuzerollen alleen gewone ledenrollen. BengieBot blokkeert onder meer beheerrollen, ticketteamrollen en rollen die via de bot DM's mogen sturen.
 
 ## Modules instellen
+
+**Basis instellen** verschijnt bovenaan een actieve module als er nog kanalen ontbreken. Sla je wijzigingen op, controleer de voorgestelde kanalen en bevestig. BengieBot maakt de kanalen aan en koppelt ze. Bestaande koppelingen blijven staan. Dit werkt bij Welkom, Giveaways, Invites, Chatlevels, Keuzerollen, Tickets, Suggesties, Moderatie en Embeds. Publiceer je panelen en embeds daarna zelf.
+
+**Nieuwe rol** vind je onderaan bij Automatische rollen, Keuzerollen, Chatlevels, Tickets en Privéberichten. Vul een naam in, kies een kleur en klik op **Rol aanmaken**. De rol krijgt geen extra rechten of leden. Kies daarna in de module waarvoor je de rol wilt gebruiken en sla op. BengieBot heeft **Rollen beheren** nodig en kan alleen rollen onder zijn eigen hoogste rol uitdelen.
+
+**Serverstats** kan ook spraakkanalen maken. Kies eventueel een bestaande categorie. Met **Tellerkanalen maken** maak en koppel je alle ontbrekende tellers tegelijk. Zet de tellers die je wilt overslaan eerst uit. Voor een gewone gespreksruimte vul je onder **Gewoon spraakkanaal** een naam en gebruikerslimiet van 0 tot 99 in. Met 0 stel je geen limiet in. Klik op **Spraakkanaal maken**.
+
+Nieuwe kanalen zijn standaard **Privé**. De bot, de servereigenaar en leden met Administrator of aparte toegang kunnen ze zien. Bij **Kanalen voor deze module** kun je door BengieBot aangemaakte kanalen later **Openbaar maken** of **Privé maken**. Controleer eerst of bestaande berichten gedeeld mogen worden. Moderatielogs, invitelogs, transcripten en de aangemaakte ticketcategorie blijven hier privé.
 
 | Module | Werking |
 | --- | --- |
@@ -92,7 +107,7 @@ Gebruik aparte besloten kanalen voor transcripten en moderatielogs. Gebruik voor
 | Giveaways | Kies kanaal, prijs, duur in minuten, aantal winnaars en eventueel een minimumlevel en aantal actieve uitnodigingen. De knop **Meedoen** geeft een privéantwoord. Voorwaarden gelden bij aanmelden en bij de trekking. De bot controleert elke 30 seconden de eindtijden en zet de uitslag in het oorspronkelijke bericht. Na uitval verwerkt hij verstreken eindtijden zodra hij weer verbonden is. |
 | Tickets | Stel een paneelkanaal en transcriptkanaal in. Maak maximaal 25 categorieën met elk maximaal 5 vragen, toegangsrollen en een optionele tagrol. Voeg de tagrol ook toe aan de toegangsrollen als die het gesprek moet kunnen lezen. Elk lid kan 3 tickets tegelijk open hebben. Wijzigingen in teamtoegang gelden ook voor open tickets. |
 | Keuzerollen | Publiceer een embed met maximaal 25 rolknoppen. Nogmaals klikken verwijdert de gekozen rol. |
-| Serverstats | Kies voor totaal, mensen en bots elk een eigen bestaand spraakkanaal. Gebruik `{count}` in de naam. Laat ongebruikte kanalen leeg. De bot ververst de namen ongeveer elke 6 minuten. Je kunt ook handmatig verversen. |
+| Serverstats | Koppel voor totaal, mensen en bots elk een eigen spraakkanaal of laat BengieBot ze maken. Gebruik `{count}` in de naam. De bot ververst de namen ongeveer elke 6 minuten. Je kunt ook handmatig verversen. |
 | Embeds | Publiceer een bericht één keer. Bij volgende opgeslagen wijzigingen werkt BengieBot het bericht automatisch bij. Dit geldt ook voor de ticket- en keuzerolpanelen. |
 | Suggesties | Kies een suggestiekanaal en een uitkomstkanaal. Leden kunnen een tekstbericht plaatsen of `/suggestie` gebruiken. Ze stemmen met de knoppen. Dezelfde knop trekt de stem in. Na beoordeling gaat het besluit naar het uitkomstkanaal. |
 | Privéberichten | Kies welke extra rollen het commando `/dm` mogen gebruiken. Controleer de ontvanger voor verzending. |
@@ -107,11 +122,13 @@ Klik op de kleurkiezer, kies een kleurstaal of typ een zescijferige hexcode. De 
 
 Bij Giveaways en Moderatie vind je **Embedkleuren** in de instellingen van de module. Daar kies je de kleur per bericht of uitkomst. Ook de verschillende suggestiestatussen en de ranglijsten van Invites en Chatlevels hebben een eigen kleurinstelling.
 
-### Profielfoto en banner
+### Botprofiel, beschrijving en afbeeldingen
 
-De standaardafbeeldingen zijn [het BengieBot-icoon](public/bengie.png) en [de pixelbanner](public/banner.png). Je kunt kiezen tussen **Met jas** en **Alleen hoofd**. Met **Bengie-stijl herstellen** zet je het standaardicoon en de banner terug. Met **Toepassen op Discord** stuur je het profiel naar Discord. In de simulator heet deze knop **Profiel testen**.
+Open **Botprofiel** en schrijf bij **Botbeschrijving** maximaal 400 tekens. Kies **Alleen beschrijving publiceren** om de [applicatiebeschrijving](https://docs.discord.com/developers/resources/application#edit-current-application) bij te werken. De naam en afbeeldingen op Discord blijven dan gelijk. Met **Toepassen op Discord** publiceer je het hele profiel. In de simulator kies je **Profiel testen**.
 
-Open **Botprofiel**. Sleep je afbeeldingen naar de uploadvakken of selecteer ze via de bestandskiezer. Gebruik bij voorkeur een vierkante foto en een banner van 1200 × 480 pixels. Kies **Uitsnede aanpassen**, versleep de afbeelding en zoom in. Sla de wijzigingen op en synchroniseer het profiel met Discord. Deze wijziging geldt voor het botaccount op alle servers waar dat account actief is.
+De standaardafbeeldingen zijn [het BengieBot-icoon](public/bengie.png) en [de pixelbanner](public/banner.png). Je kunt kiezen tussen **Met jas** en **Alleen hoofd**. Met **Bengie-stijl herstellen** zet je het standaardicoon en de banner terug.
+
+Sleep je afbeeldingen naar de uploadvakken of selecteer ze via de bestandskiezer. Gebruik bij voorkeur een vierkante foto en een banner van 1200 × 480 pixels. Kies **Uitsnede aanpassen**, versleep de afbeelding en zoom in. Sla de wijzigingen op en synchroniseer het profiel met Discord. Deze wijziging geldt voor het botaccount op alle servers waar dat account actief is.
 
 De beheerinterface accepteert PNG, JPG, WebP en GIF tot 8 MB en 32 megapixels per bestand. Uploads worden als stilstaand WebP-bestand opgeslagen. Bij een embed kun je ook een eigen banner en miniatuur kiezen of een HTTPS-afbeeldingslink invoeren.
 
@@ -155,6 +172,7 @@ Voer de opdrachten in PowerShell uit vanuit de projectmap. Draai één instantie
 | `npm.cmd run dev` | Start Vite en de bot op dezelfde lokale poort. De webinterface vernieuwt tijdens het bewerken. Bij serverwijzigingen start Node opnieuw |
 | `npm.cmd test` | Draai de geautomatiseerde tests zonder Discord-token |
 | `npm.cmd run test:ui` | Bouw de interface en test 20 pagina’s met Microsoft Edge in een aparte gegevensmap. Stel eventueel `BROWSER_PATH` in voor een andere Chromium-browser |
+| `npm.cmd run test:install` | Test de offline installatiehulp op desktop- en telefoonformaat |
 | `npm.cmd run test:https` | Controleer de gehoste aanmelding lokaal met Edge en een tijdelijk testcertificaat. Vereist OpenSSL |
 | `npm.cmd run release` | Bouw als uitgever met de originele privésleutel het ondertekende pakket voor een nieuwe release |
 | `npm.cmd run build` | Bouw de webinterface in `dist` |
@@ -168,10 +186,12 @@ De huidige uitgever is [xBengie/BengieBot](https://github.com/xBengie/BengieBot)
 
 1. Verhoog het versienummer, bijvoorbeeld met `npm.cmd version patch --no-git-tag-version`. Werk de documentatie bij en draai de tests.
 2. Voer `npm.cmd run release -- --notes "Korte uitleg van de wijzigingen"` uit op de computer met de sleutel. Controleer de bestanden in `release/`.
-3. Commit de broncode en push de geteste versie. Maak op GitHub een release bij de juiste commit met tag `v` gevolgd door de exacte versie, bijvoorbeeld `v26.0.3`.
-4. Voeg **BengieBot-Basis-26.0.3.zip** en **bengiebot.json** uit `release/` samen toe. Gebruik de werkelijke bestandsnaam uit je build. Voeg desgewenst ook `hosting/egg-bengiebot.json` als los bestand toe. Publiceer als nieuwste stabiele versie. Test de link en kies **Nu controleren** in het dashboard.
+3. Commit de broncode en push de geteste versie. Maak op GitHub een release bij de juiste commit met tag `v` gevolgd door de exacte versie, bijvoorbeeld `v26.0.4`.
+4. Voeg **BengieBot-Basis-26.0.4.zip** en **bengiebot.json** uit `release/` samen toe. Gebruik de werkelijke bestandsnaam uit je build. Voeg desgewenst ook `hosting/egg-bengiebot.json` als los bestand toe. Publiceer als nieuwste stabiele versie. Test de link en kies **Nu controleren** in het dashboard.
 
 ### Gegevens en back-ups
+
+Bewaar op je host `data/`, je eventuele `.env` en bij automatische HTTPS de verborgen map `.bengie-tls/`. Neem ze mee in je eigen beveiligde back-up, ook bij een verhuizing. Gebruik je een eigen certificaat, bewaar dan ook `tls/` of je zelfgekozen certificaatmap.
 
 Open in Windows Verkenner `%LOCALAPPDATA%\BengieBot`. De map `test` bevat de simulatie. Elke gekoppelde server heeft een eigen map met het server-ID. In elke map staan de instellingen en geschiedenis in `state.json` en de afbeeldingen onder `uploads`. Met `BENGIE_DATA` kies je een andere hoofdmap.
 

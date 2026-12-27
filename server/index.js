@@ -8,6 +8,7 @@ import {
   originGuard,
   protectDashboard,
   guildAccess,
+  dashboardTLS,
 } from './hosting.js'
 import multer from 'multer'
 import sharp from 'sharp'
@@ -45,6 +46,7 @@ const dashboard = (req) => ({
   release,
   hosted,
   guildAccess,
+  https: dashboardTLS(),
   adminName: req.adminName,
   savedConnection,
 })

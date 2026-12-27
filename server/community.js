@@ -3,6 +3,7 @@ import { ButtonStyle, ChannelType, ComponentType, MessageFlags, SlashCommandBuil
 import { z } from 'zod'
 import { colorInt, colorSchema, embedSchema, idSchema } from './shared.js'
 import { assertMemberRole } from './member-roles.js'
+import { channelAccess, rememberChannel } from './channel-access.js'
 
 const optionalId = idSchema.or(z.literal(''))
 const accent = '#f4df47'
@@ -42,6 +43,27 @@ const launch = giveawayConfig
     prize: z.string().trim().min(1, 'Geef een prijs op.').max(200),
   })
 const counters = ['all', 'humans', 'bots']
+const voiceName = z
+  .string()
+  .trim()
+  .min(1, 'Vul een kanaalnaam in.')
+  .max(100)
+  .regex(/^[^\p{Cc}\u2028\u2029]+$/u, 'Gebruik één regel voor de kanaalnaam.')
+const voiceOptions = z.strictObject({
+  categoryId: optionalId.default(''),
+  visibility: z.enum(['private', 'public']).default('private'),
+})
+const voicePayload = voiceOptions.extend({
+  name: voiceName,
+  userLimit: z.int().min(0).max(99).default(0),
+})
+const counterPayload = voiceOptions.extend({
+  keys: z
+    .array(z.enum(counters))
+    .min(1)
+    .max(counters.length)
+    .refine((keys) => new Set(keys).size === keys.length, 'Kies elke teller maar één keer.'),
+})
 export const schemas = {
   welcome: z.object({ enabled: z.boolean(), channelId: optionalId, embed: embedSchema }),
   autorole: z.object({ enabled: z.boolean(), roleIds: z.array(idSchema).max(25) }),
@@ -117,7 +139,7 @@ export const defaults = {
     ...giveawayColors,
   },
 }
-export const initial = { members: {}, giveaways: [], testRoles: [] }
+export const initial = { members: {}, giveaways: [], testRoles: [], testChannels: [] }
 export const commands = [
   new SlashCommandBuilder()
     .setName('level')
@@ -448,6 +470,150 @@ function partialMembers(ctx) {
   return !ctx.test && ctx.guild.members.cache.size < ctx.guild.memberCount
 }
 
+function counterName(label, key, { count, bots }) {
+  const total = { all: count, humans: count - bots, bots }[key]
+  return label.replaceAll('{count}', String(total)).slice(0, 100)
+}
+
+function checkVoiceAccess(ctx, categoryId) {
+  if (!ctx.test && !ctx.guild) throw new Error('Verbind de bot eerst met Discord.')
+  const me = ctx.guild?.members.me
+  if (!ctx.test && !me?.permissions.has(['ViewChannel', 'Connect', 'ManageChannels', 'ManageRoles']))
+    throw new Error('Geef de bot Kanalen bekijken, Verbinden, Kanalen beheren en Rollen beheren.')
+  if (!categoryId) return
+  const parent = ctx.test
+    ? ctx.catalog().channels.find((c) => c.id === categoryId)
+    : ctx.guild.channels.cache.get(categoryId)
+  if (parent?.type !== (ctx.test ? 'category' : ChannelType.GuildCategory))
+    throw new Error('Kies een bestaande Discord-categorie.')
+  if (!ctx.test && !parent.permissionsFor(me)?.has(['ViewChannel', 'ManageChannels', 'ManageRoles']))
+    throw new Error('De bot mag geen kanalen of rechten beheren in deze categorie.')
+}
+
+async function createVoice(ctx, { name, categoryId, userLimit = 0, visibility }, key) {
+  const kind = key ? 'counter' : 'voice'
+  let channel
+  if (ctx.test) {
+    const { channels } = ctx.catalog()
+    if (channels.length >= 500) throw new Error('Het maximum van 500 testkanalen is bereikt.')
+    let id
+    do {
+      id = String(randomInt(1e12, 1e13))
+    } while (channels.some((c) => c.id === id))
+    channel = { id, name, type: 'voice', categoryId, userLimit }
+    ctx.state.testChannels ??= []
+    ctx.state.testChannels.push(channel)
+  } else {
+    const permissionOverwrites = channelAccess(ctx, visibility, kind)
+    if (key) {
+      // A timeout may happen after Discord has created the channel. Record the
+      // attempted name and category before posting so a retry can check for it.
+      ctx.state.pendingCounters ??= {}
+      ctx.state.pendingCounters[key] = { name, categoryId }
+      ctx.save()
+    }
+    try {
+      channel = await ctx.guild.channels.create({
+        name,
+        type: ChannelType.GuildVoice,
+        userLimit,
+        parent: categoryId || undefined,
+        permissionOverwrites,
+        reason: key ? 'BengieBot · serverstatistieken' : 'BengieBot · spraakkanaal',
+      })
+    } catch (error) {
+      if (key && error.status >= 400 && error.status < 500) {
+        delete ctx.state.pendingCounters[key]
+        ctx.save()
+      }
+      throw new Error('Discord heeft de aanmaak niet bevestigd. Controleer de kanalen en botrechten.')
+    }
+    if (key) delete ctx.state.pendingCounters[key]
+  }
+  if (key) ctx.state.config.stats[key].channelId = channel.id
+  rememberChannel(ctx, { id: channel.id, module: 'stats', kind, visibility })
+  // Persist the link before creating the next channel in a batch.
+  ctx.save()
+  return {
+    id: channel.id,
+    name: channel.name,
+    type: 'voice',
+    categoryId,
+    userLimit,
+    visibility,
+    ...(key && { key }),
+  }
+}
+
+async function missingCounters(ctx, keys, catalog) {
+  const { stats } = ctx.state.config
+  const pending = ctx.state.pendingCounters ?? {}
+  let channels = ctx.test ? new Map(catalog.channels.map((c) => [c.id, c])) : ctx.guild.channels.cache
+  if (
+    !ctx.test &&
+    keys.some((key) => pending[key] || (stats[key].channelId && !channels.has(stats[key].channelId)))
+  ) {
+    try {
+      channels = await ctx.guild.channels.fetch()
+    } catch {
+      throw new Error('Kon de bestaande kanalen niet controleren. Probeer het opnieuw.')
+    }
+  }
+  return keys.filter((key) => {
+    const channel = channels.get(stats[key].channelId)
+    if (channel) {
+      if (channel.type !== (ctx.test ? 'voice' : ChannelType.GuildVoice))
+        throw new Error('Maak de ongeldige koppeling eerst leeg of kies een spraakkanaal.')
+      return false
+    }
+    const attempt = pending[key]
+    if (
+      attempt &&
+      [...channels.values()].some(
+        (c) =>
+          c.type === ChannelType.GuildVoice &&
+          c.name === attempt.name &&
+          (c.parentId ?? '') === attempt.categoryId,
+      )
+    )
+      throw new Error(
+        'Mogelijk is ‘' + attempt.name + '’ al aangemaakt. Controleer en koppel dit kanaal handmatig.',
+      )
+    return true
+  })
+}
+
+const creatingCounters = new WeakSet()
+async function createCounters(ctx, payload) {
+  requireEnabled(ctx, 'stats')
+  const { keys, ...options } = counterPayload.parse(payload)
+  if (creatingCounters.has(ctx)) throw new Error('BengieBot maakt al tellerkanalen aan.')
+  creatingCounters.add(ctx)
+  const channels = []
+  try {
+    const catalog = ctx.catalog()
+    const missing = await missingCounters(ctx, keys, catalog)
+    if (!missing.length) return { message: 'De gekozen tellers zijn al gekoppeld.', channels }
+    if (partialMembers(ctx) && missing.some((key) => key !== 'all')) throw new Error(partialWarning)
+    checkVoiceAccess(ctx, options.categoryId)
+    const plans = missing.map((key) => ({
+      key,
+      name: voiceName.parse(counterName(ctx.state.config.stats[key].label, key, catalog)),
+    }))
+    for (const { key, name } of plans) channels.push(await createVoice(ctx, { ...options, name }, key))
+  } catch (error) {
+    if (!channels.length) throw error
+    const message = 'Al aangemaakt en gekoppeld: ' + channels.length + '. ' + error.message
+    ctx.log('stats', message, 'warning')
+    throw new Error(message)
+  } finally {
+    creatingCounters.delete(ctx)
+  }
+  const message = 'Tellerkanalen aangemaakt en gekoppeld: ' + channels.map((c) => c.name).join(' · ')
+  ctx.log('stats', message, 'success')
+  return { message, channels }
+}
+
 async function syncCounters(ctx, manual = false) {
   requireEnabled(ctx, 'stats')
   const { stats } = ctx.state.config
@@ -457,26 +623,42 @@ async function syncCounters(ctx, manual = false) {
     return
   }
   if (partialMembers(ctx) && selected.some((key) => key !== 'all')) throw new Error(partialWarning)
-  const { count, bots, channels } = ctx.catalog()
-  const totals = { all: count, humans: count - bots, bots }
+  const catalog = ctx.catalog()
   const changes = []
+  const failed = []
   for (const key of selected) {
     const { channelId, label } = stats[key]
-    const ch = ctx.test ? channels.find((c) => c.id === channelId) : ctx.guild.channels.cache.get(channelId)
+    const ch = ctx.test
+      ? catalog.channels.find((c) => c.id === channelId)
+      : ctx.guild.channels.cache.get(channelId)
     if (ch?.type !== (ctx.test ? 'voice' : ChannelType.GuildVoice)) {
-      throw new Error('Geen geldig spraakkanaal voor ' + label + '.')
+      failed.push(label)
+      continue
     }
-    const name = label.replaceAll('{count}', String(totals[key])).slice(0, 100)
+    const name = counterName(label, key, catalog)
     if (ch.name !== name) {
       if (ctx.test) {
         ctx.state.channelNames ??= {}
         ctx.state.channelNames[channelId] = name
       } else {
-        await ch.setName(name, 'Serverstatistieken bijwerken')
+        try {
+          await ch.setName(name, 'Serverstatistieken bijwerken')
+        } catch {
+          failed.push(label)
+          continue
+        }
       }
       changes.push({ id: channelId, name })
     }
   }
+  if (failed.length)
+    throw new Error(
+      'Controleer de spraakkanalen en botrechten voor ' +
+        failed.join(' · ') +
+        '. Overige tellers bijgewerkt: ' +
+        changes.length +
+        '.',
+    )
   const message = changes.length
     ? 'Tellers bijgewerkt: ' + changes.map((c) => c.name).join(' · ')
     : 'Alle tellers zijn actueel.'
@@ -508,7 +690,16 @@ export async function changed(ctx, key, previous) {
   if (key === 'invites' && ctx.state.config.invites.enabled && !previous?.enabled) {
     await refreshInvites(ctx, true)
   }
-  if (key === 'stats') await autoSync(ctx)
+  if (key === 'stats') {
+    // A manually selected channel resolves an earlier unconfirmed creation.
+    for (const k of Object.keys(ctx.state.pendingCounters ?? {}))
+      if (
+        ctx.state.config.stats[k]?.channelId &&
+        ctx.state.config.stats[k].channelId !== previous?.[k]?.channelId
+      )
+        delete ctx.state.pendingCounters[k]
+    await autoSync(ctx)
+  }
   if (key === 'giveaways' && !ctx.test && ctx.guild && previous?.color !== ctx.state.config.giveaways.color) {
     for (const giveaway of ctx.state.giveaways) {
       if (giveaway.result !== null || giveaway.endsAt <= Date.now()) continue
@@ -767,6 +958,16 @@ export async function action(ctx, type, payload) {
     }
     case 'stats.sync':
       return syncCounters(ctx, true)
+    case 'stats.create':
+      return createCounters(ctx, payload)
+    case 'voice.create': {
+      const options = voicePayload.parse(payload)
+      checkVoiceAccess(ctx, options.categoryId)
+      const channel = await createVoice(ctx, options)
+      const message = 'Spraakkanaal ‘' + channel.name + '’ aangemaakt.'
+      ctx.log('stats', message, 'success')
+      return { message, channel }
+    }
     case 'giveaways.start':
       return startGiveaway(ctx, payload)
     case 'giveaways.end':

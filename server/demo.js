@@ -56,7 +56,10 @@ export function mockCatalog(s) {
     icon: '/banner.png',
     count: s.demoCount,
     bots: 18,
-    channels: channels.map((c) => ({ ...c, name: s.channelNames[c.id] || c.name })),
+    channels: [...channels, ...(s.testChannels ?? [])].map((c) => ({
+      ...c,
+      name: s.channelNames[c.id] || c.name,
+    })),
     roles: [...roles, ...s.testRoles],
     members,
   }

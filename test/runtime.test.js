@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { mkdtempDisposableSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setImmediate as flush } from 'node:timers/promises'
 import {
   ChannelType,
@@ -12,6 +15,7 @@ import {
 } from 'discord.js'
 import sharp from 'sharp'
 import * as moderation from '../server/moderation.js'
+import { createEngine } from '../server/engine.js'
 import { createRuntime } from '../server/runtime.js'
 
 function context(test = false) {
@@ -89,6 +93,17 @@ function gateway() {
   member.guild = guild
   const client = Object.assign(new EventEmitter(), {
     token: 'mock-token',
+    application: {
+      description: 'Mijn Discord-app',
+      async fetch() {
+        return this
+      },
+      async edit(body) {
+        calls.push(['description', body])
+        this.description = body.description
+        return this
+      },
+    },
     guilds: { cache: new Map([[guild.id, guild]]) },
     user: { id: '102', username: 'BengieBot', edit: async (changes) => calls.push(['profile', changes]) },
     isReady: () => true,
@@ -311,6 +326,159 @@ test('profiel converteert lokale beelden, synchroniseert wijzigingen eenmaal en 
   ctx.state.config.profile.avatar = ''
   await runtime.profile()
   assert.deepEqual(calls[1], ['profile', { avatar: null }])
+  await runtime.stop()
+})
+
+test('de simulator bewaart de beschrijving, accepteert 400 tekens en ondersteunt expliciet wissen', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'bengiebot-description-'))
+  const engine = createEngine(dir.path)
+  const bio = 'a'.repeat(400)
+  const profile = engine.ctx.state.config.profile
+  await engine.update('profile', { ...profile, description: bio })
+  await assert.rejects(engine.update('profile', { ...profile, description: bio + 'x' }))
+  const legacy = { name: 'Nieuwe naam', avatar: '', banner: '' }
+  await engine.update('profile', legacy)
+  await engine.act('profile.sync', { description: bio })
+  assert.equal(createEngine(dir.path).view().state.config.profile.description, bio)
+  assert.equal(engine.view().discordDescription, null)
+  await assert.rejects(engine.act('profile.fetch'), /Verbind/)
+  await engine.update('profile', { ...legacy, description: '' })
+  assert.equal(createEngine(dir.path).view().state.config.profile.description, '')
+  await engine.stop()
+})
+
+test('het profiel haalt de appbeschrijving op en publiceert alleen expliciete wijzigingen', async () => {
+  const ctx = context()
+  const { client, guild, calls } = gateway()
+  const runtime = createRuntime(ctx, [], () => client)
+  const profile = ctx.state.config.profile
+  const publish = () =>
+    runtime.profile({ description: profile.description, previousDescription: runtime.description })
+  await runtime.start(client.token, guild.id)
+  assert.equal(profile.description, 'Mijn Discord-app')
+  await publish()
+  profile.description = 'Welkom!\nHulp nodig?'
+  await runtime.profile()
+  assert.deepEqual(calls, [])
+  await publish()
+  await publish()
+  assert.deepEqual(calls, [['description', { description: 'Welkom!\nHulp nodig?' }]])
+  profile.description = ''
+  await assert.rejects(runtime.profile({ description: '', previousDescription: 'Verouderd' }), /gewijzigd/)
+  await publish()
+  assert.deepEqual(calls[1], ['description', { description: '' }])
+  assert.equal(runtime.description, '')
+  assert.equal(ctx.state.profileSync.description, '')
+  await runtime.stop()
+})
+
+test('alleen de beschrijving publiceren laat naam en beide afbeeldingen ongemoeid', async () => {
+  const ctx = context()
+  const { client, guild, calls } = gateway()
+  const runtime = createRuntime(ctx, [], () => client)
+  await runtime.start(client.token, guild.id)
+  Object.assign(ctx.state.config.profile, {
+    name: 'Een ontwerp',
+    avatar: '/bengie.png',
+    banner: '/banner.png',
+    description: 'Nieuwe tekst',
+  })
+  await runtime.profile({
+    description: 'Nieuwe tekst',
+    previousDescription: runtime.description,
+    descriptionOnly: true,
+  })
+  assert.deepEqual(calls, [['description', { description: 'Nieuwe tekst' }]])
+  assert.equal(ctx.state.profileSync.avatar, undefined)
+  await runtime.stop()
+})
+test('opnieuw verbinden volgt Discord, behoudt een lokaal ontwerp en onderscheidt botaccounts', async () => {
+  const ctx = context()
+  const { client, guild } = gateway()
+  const runtime = createRuntime(ctx, [], () => client)
+  const profile = ctx.state.config.profile
+  await runtime.start(client.token, guild.id)
+  await runtime.stop()
+  client.application.description = 'Nieuw op Discord'
+  await runtime.start(client.token, guild.id)
+  assert.equal(profile.description, 'Nieuw op Discord')
+  profile.description = 'Lokaal ontwerp'
+  await runtime.stop()
+  client.application.description = 'Extern gewijzigd'
+  await runtime.start(client.token, guild.id)
+  assert.equal(profile.description, 'Lokaal ontwerp')
+  assert.equal(runtime.description, 'Extern gewijzigd')
+  await runtime.stop()
+  client.user.id = '123'
+  client.application.description = 'Andere bot'
+  const fetch = client.application.fetch
+  client.application.fetch = async () => ({})
+  await runtime.start(client.token, guild.id)
+  assert.equal(runtime.description, null)
+  profile.name = 'Andere naam'
+  await runtime.profile()
+  assert.equal(ctx.state.profileSync.description, undefined)
+  client.application.fetch = fetch
+  await runtime.fetchDescription()
+  assert.equal(profile.description, 'Andere bot')
+  await runtime.stop()
+})
+
+test('een mislukte of verouderde opvraag overschrijft geen Discord-tekst en lekt geen token', async () => {
+  const ctx = context()
+  const { client, guild, calls } = gateway()
+  const runtime = createRuntime(ctx, [], () => client)
+  const profile = ctx.state.config.profile
+  const fetch = client.application.fetch
+  client.application.fetch = async () => {
+    throw new Error(client.token)
+  }
+  await runtime.start(client.token, guild.id)
+  assert.equal(runtime.status().online, true)
+  assert.equal(runtime.description, null)
+  assert.doesNotMatch(JSON.stringify(ctx.activity), /mock-token/)
+  await runtime.profile()
+  await assert.rejects(runtime.profile({ description: '', previousDescription: null }), /eerst op/)
+  client.application.fetch = fetch
+  await runtime.fetchDescription()
+  assert.equal(profile.description, 'Mijn Discord-app')
+  profile.description = 'Ontwerp'
+  client.application.description = 'Van een andere beheerder'
+  await assert.rejects(
+    runtime.profile({ description: profile.description, previousDescription: runtime.description }),
+    /Vergelijk/,
+  )
+  assert.equal(runtime.description, 'Van een andere beheerder')
+  assert.equal(profile.description, 'Ontwerp')
+  assert.deepEqual(calls, [])
+  await runtime.stop()
+})
+
+test('mislukte publicatie behoudt het ontwerp en herhaalt geen geslaagde profielwijzigingen', async () => {
+  const ctx = context()
+  const { client, guild, calls } = gateway()
+  const runtime = createRuntime(ctx, [], () => client)
+  await runtime.start(client.token, guild.id)
+  const edit = client.application.edit
+  client.application.edit = async () => {
+    throw new Error(client.token)
+  }
+  ctx.state.profileSync.banner = '/uploads/vorige.webp'
+  ctx.state.config.profile.description = 'Een nieuwe tekst'
+  const payload = { description: 'Een nieuwe tekst', previousDescription: runtime.description }
+  await assert.rejects(runtime.profile(payload), (err) => {
+    assert.match(err.message, /overige profielwijzigingen zijn toegepast/)
+    assert.doesNotMatch(err.message, /mock-token/)
+    return true
+  })
+  assert.equal(ctx.state.profileSync.description, 'Mijn Discord-app')
+  assert.equal(ctx.state.config.profile.description, 'Een nieuwe tekst')
+  client.application.edit = edit
+  await runtime.profile(payload)
+  assert.deepEqual(calls, [
+    ['profile', { banner: null }],
+    ['description', { description: 'Een nieuwe tekst' }],
+  ])
   await runtime.stop()
 })
 

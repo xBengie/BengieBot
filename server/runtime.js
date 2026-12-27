@@ -152,6 +152,8 @@ const tokenError = 'Discord heeft het bot-token geweigerd.'
 export function createRuntime(ctx, modules, makeClient = (options) => new Client(options)) {
   let error = ''
   let connected = false
+  // Only a successful read in this session permits an application edit.
+  let description = null
   let cancel
   if (!ctx.test) ctx.catalog = () => liveCatalog(ctx.guild)
 
@@ -163,6 +165,7 @@ export function createRuntime(ctx, modules, makeClient = (options) => new Client
   async function stop() {
     const client = ctx.client
     connected = false
+    description = null
     ctx.guild = null
     ctx.client = null
     cancel?.()
@@ -221,6 +224,12 @@ export function createRuntime(ctx, modules, makeClient = (options) => new Client
         throw new Error('Server niet gevonden. Controleer het server-ID en nodig de bot uit.')
       ctx.guild = guild
       await registerCommands(guild, modules)
+      try {
+        await fetchDescription()
+      } catch (err) {
+        if (ctx.client !== client) return
+        ctx.log('profile', err.message, 'warning')
+      }
       if (guild.members.cache.size < guild.memberCount) {
         try {
           await guild.members.fetch({ time: 25_000 })
@@ -250,15 +259,58 @@ export function createRuntime(ctx, modules, makeClient = (options) => new Client
     }
   }
 
-  // Discord's image-data API accepts PNG data URIs. The dashboard stores WebP.
-  async function profile() {
+  async function fetchDescription() {
+    const client = ctx.client
+    if (ctx.test || !client) throw new Error('Verbind BengieBot eerst met Discord.')
+    let text
+    try {
+      text = (await client.application.fetch()).description
+      if (typeof text !== 'string' || text.length > 400) throw new Error()
+    } catch {
+      if (ctx.client === client) description = null
+      throw new Error('Beschrijving niet opgehaald. Probeer het opnieuw bij Botprofiel.')
+    }
+    if (ctx.client !== client) throw new Error('De verbinding met Discord is gewijzigd.')
+    const id = client.user.id
+    const previous = ctx.state.profileSync
+    const profile = ctx.state.config.profile
+    // Follow edits in the Developer Portal, preserving a saved local draft for this bot.
+    if (
+      previous?.id !== id ||
+      previous.description === undefined ||
+      profile.description === undefined ||
+      profile.description === previous.description
+    )
+      profile.description = text
+    ctx.state.profileSync = { ...(previous?.id === id ? previous : {}), id, description: text }
+    description = text
+    ctx.save()
+  }
+
+  async function profile(options = {}) {
     if (!ctx.test && !status().online) throw new Error('Verbind BengieBot eerst met Discord.')
     const user = ctx.test ? { id: 'test' } : ctx.client.user
     const config = ctx.state.config.profile
     const previous = ctx.state.profileSync?.id === user.id ? ctx.state.profileSync : {}
+    // A name or image edit alone must never publish a draft or clear an existing bio.
+    const publish = !ctx.test && options.description !== undefined
+    if (publish) {
+      if (description === null) throw new Error('Haal de huidige beschrijving eerst op bij Botprofiel.')
+      if (options.description !== config.description || options.previousDescription !== description)
+        throw new Error('De beschrijving is gewijzigd. Controleer het profiel en probeer het opnieuw.')
+      if (config.description !== description) {
+        await fetchDescription()
+        if (description !== options.previousDescription && description !== options.description)
+          throw new Error(
+            'De tekst op Discord is gewijzigd. Vergelijk je ontwerp met de nieuwe beschrijving.',
+          )
+      }
+    }
+    // Discord's image-data API accepts PNG data URIs. The dashboard stores WebP.
+    const textOnly = publish && options.descriptionOnly === true
     const changes = {}
-    if (config.name && config.name !== user.username) changes.username = config.name
-    for (const key of ['avatar', 'banner']) {
+    if (!textOnly && config.name && config.name !== user.username) changes.username = config.name
+    for (const key of textOnly ? [] : ['avatar', 'banner']) {
       if (config[key] === previous[key]) continue
       if (config[key]) {
         const [width, height] = key === 'avatar' ? [512, 512] : [1200, 480]
@@ -269,15 +321,46 @@ export function createRuntime(ctx, modules, makeClient = (options) => new Client
         changes[key] = null
       }
     }
-    if (ctx.test || !Object.keys(changes).length) return
-    try {
-      await user.edit(changes)
-    } catch (err) {
-      throw new Error('Discord kon het botprofiel niet bijwerken. ' + describe(err, ctx.client?.token))
+    if (ctx.test) return
+    const updateUser = Object.keys(changes).length > 0
+    if (updateUser) {
+      try {
+        await user.edit(changes)
+      } catch (err) {
+        throw new Error('Discord kon het botprofiel niet bijwerken. ' + describe(err, ctx.client?.token))
+      }
+      ctx.state.profileSync = {
+        ...(ctx.state.profileSync?.id === user.id ? ctx.state.profileSync : {}),
+        id: user.id,
+        avatar: config.avatar,
+        banner: config.banner,
+      }
+      ctx.save()
     }
-    ctx.state.profileSync = { id: user.id, avatar: config.avatar, banner: config.banner }
-    ctx.save()
+    if (publish && config.description !== description) {
+      try {
+        const app = await ctx.client.application.edit({ description: config.description })
+        if (app.description !== config.description) throw new Error()
+      } catch {
+        throw new Error(
+          (updateUser ? 'De overige profielwijzigingen zijn toegepast. ' : '') +
+            'Discord kon de beschrijving niet bijwerken. Je ontwerp blijft bewaard. Probeer het later opnieuw.',
+        )
+      }
+      description = config.description
+      ctx.state.profileSync.description = description
+      ctx.save()
+    }
   }
 
-  return { start, stop, status, profile }
+  return {
+    start,
+    stop,
+    status,
+    profile,
+    fetchDescription,
+    get description() {
+      return description
+    },
+  }
 }

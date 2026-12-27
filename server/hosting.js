@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
-import { createServer as httpsServer } from 'node:https'
+import { dualProtocolServer } from './dual-protocol.js'
+import { automaticConfig, manageCertificates } from './certificates.js'
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto'
 import { readFileSync, existsSync } from 'node:fs'
 import { parseEnv } from 'node:util'
@@ -11,6 +12,9 @@ const definitions = [
   'BENGIE_PUBLIC_URL',
   'BENGIE_TLS_CERT',
   'BENGIE_TLS_KEY',
+  'BENGIE_ACCEPT_LE_TOS',
+  'BENGIE_DUCKDNS_TOKEN',
+  'BENGIE_HTTP_PORT',
   'DISCORD_TOKEN',
   'DISCORD_GUILD_ID',
   'BENGIE_HOSTED',
@@ -30,6 +34,14 @@ export const host = hosted && env.BENGIE_LOOPBACK !== '1' ? '0.0.0.0' : '127.0.0
 export const website = hosted ? env.BENGIE_PUBLIC_URL?.replace(/\/$/, '') : 'http://127.0.0.1:' + port
 const cert = env.BENGIE_TLS_CERT,
   key = env.BENGIE_TLS_KEY
+let autoTLS
+export function dashboardTLS() {
+  if (!hosted) return undefined
+  return {
+    website,
+    ...(autoTLS ? autoTLS.status() : { method: cert ? 'file' : 'proxy' }),
+  }
+}
 
 const clientId = env.DISCORD_CLIENT_ID,
   clientSecret = env.DISCORD_CLIENT_SECRET?.trim(),
@@ -74,8 +86,16 @@ export function makeServer(app, dev) {
   )
     throw new Error('Stel BENGIE_ADMIN_PASSWORD in met 16 tot 512 tekens.')
   if (Boolean(cert) !== Boolean(key)) throw new Error('Geef zowel BENGIE_TLS_CERT als BENGIE_TLS_KEY op.')
+  const automatic = automaticConfig(env, website, port)
+  if (automatic) {
+    const server = dualProtocolServer(app, website)
+    autoTLS = manageCertificates(server, automatic)
+    server.once('listening', autoTLS.start)
+    server.once('close', autoTLS.stop)
+    return server
+  }
   if (cert && key)
-    return httpsServer({ cert: readFileSync(cert), key: readFileSync(key), minVersion: 'TLSv1.2' }, app)
+    return dualProtocolServer(app, website, { cert: readFileSync(cert), key: readFileSync(key) })
   console.log('HTTPS via proxy. Laat de proxy Host behouden en X-Forwarded-Proto op https zetten.')
   return createServer(app)
 }
@@ -84,7 +104,9 @@ export function originGuard(req, res, next) {
   if (hosted) {
     if (req.headers.host !== new URL(website).host || (req.headers.origin && req.headers.origin !== website))
       return res.sendStatus(403)
-    if (!cert && req.headers['x-forwarded-proto'] !== 'https') return res.sendStatus(403)
+    if (cert || autoTLS) {
+      if (!req.socket.encrypted) return res.sendStatus(403)
+    } else if (req.headers['x-forwarded-proto'] !== 'https') return res.sendStatus(403)
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== website)
       return res.sendStatus(403)
     res.set('Strict-Transport-Security', 'max-age=31536000')

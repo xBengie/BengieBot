@@ -1,21 +1,56 @@
-# BengieBot openen met een IP-adres en poort
+# HTTPS voor je BengieBot-dashboard
 
-Met een HTTPS-proxy kan je community gewoon `http://IP:POORT` openen. De browser gaat dan op dezelfde poort door naar HTTPS. Deel bij voorkeur meteen de HTTPS-link. Een domeinnaam is optioneel.
+Heb je van je hoster alleen een IP-adres en poort gekregen? Met een gratis DuckDNS-naam kan BengieBot op **die ene TCP-poort** zelf HTTPS regelen. De naam verwijst rechtstreeks naar jouw server. Je hebt geen externe tunnel of centrale BengieBot-dienst nodig.
 
-## Ik huur een server via Pelican of Pterodactyl
+| Wat heb je? | Welke route kies je? |
+| --- | --- |
+| Eén poort bij een hoster | [DuckDNS en automatisch HTTPS](#duckdns-met-één-poort) |
+| Een eigen server met óók publieke TCP-poort 80 | [Automatisch HTTPS voor een IP-adres of domein](#eigen-server-met-publieke-poort-80) |
+| Een geldig certificaat en de bijbehorende sleutel | [Eigen certificaat](#eigen-certificaat) |
+| Je hoster beheert het HTTPS-adres | [HTTPS-proxy](#https-proxy) |
 
-1. Vraag de hoster om een HTTPS-adres. Je kunt deze tekst kopiëren en de twee velden vervangen.
+Kies één route. Vul `BENGIE_PUBLIC_URL` altijd in als het uiteindelijke HTTPS-adres, inclusief een eventuele afwijkende poort en zonder afsluitende slash. Gebruik in de voorbeelden je eigen naam, IP-adres en poort.
 
-   > Ik wil BengieBot gebruiken op IP:POORT. Kunnen jullie op die poort HTTP naar HTTPS doorsturen, een geldig certificaat automatisch vernieuwen en de achterliggende poort alleen voor de proxy bereikbaar maken? Behoud de Host-header inclusief poort, zet X-Forwarded-Proto op https en sta uploads tot 26 MiB toe. De bot gebruikt Discord OAuth2.
+## DuckDNS met één poort
 
-2. Vul het **HTTPS-adres** in bij `BENGIE_PUBLIC_URL`. Laat de twee TLS-velden leeg als de hoster de proxy beheert.
-3. Voeg in het [Discord Developer Portal](https://discord.com/developers/applications) onder **OAuth2 → Redirects** hetzelfde adres toe met `/auth/discord/callback` erachter.
-4. Volg [Aanmelden bij het dashboard](EGG.md#aanmelden-bij-het-dashboard). Gebruik je eigen Discord-app, bot-token en server-ID. Voor toegang via **Server beheren** laat je het veld met beheerders-ID’s en het wachtwoord leeg.
-5. Start de bot en test vanuit een privévenster. Controleer het HTTPS-adres vóór je inlogt. Negeer geen certificaatwaarschuwingen.
+1. Meld je aan bij [DuckDNS](https://www.duckdns.org/). Maak liefst een apart account aan en gebruik één eigen naam voor BengieBot. De [DuckDNS-API](https://www.duckdns.org/spec.jsp) gebruikt een token voor het hele account en deelt het TXT-record met onderliggende namen.
+2. Vul bij **current ip** handmatig het publieke IPv4-adres van de juiste hoster in. DuckDNS kan daar eerst het adres van je eigen internetverbinding tonen. Gebruik geen poort in dit veld. Verwijder een oude IPv6-verwijzing (AAAA) als die naar een andere server wijst.
+3. Vul `BENGIE_PUBLIC_URL=https://jouwnaam.duckdns.org:30888` in met je eigen naam en toegewezen poort. Kopieer het DuckDNS-token naar `BENGIE_DUCKDNS_TOKEN`. Bescherm het net als je bot-token. Deel het nooit in een chat of schermafbeelding.
+4. Lees de [voorwaarden van Let’s Encrypt](https://letsencrypt.org/repository/). Ga je akkoord, zet dan `BENGIE_ACCEPT_LE_TOS=1`. Laat `BENGIE_HTTP_PORT`, `BENGIE_TLS_CERT` en `BENGIE_TLS_KEY` leeg.
 
-De bot draait met het dashboard in één server. Alleen de hoster kan de openbare poort, de IP-validatie en de proxy instellen. Een gehuurde container heeft die toegang doorgaans niet. Voor lokaal testen op je eigen computer kun je meteen [de simulator gebruiken](../README.md).
+Bij de aanvraag en vernieuwing plaatst BengieBot tijdelijk een TXT-record bij DuckDNS. Daarmee kan Let’s Encrypt [de naam controleren via DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge). Poort 80 is hierbij overbodig. BengieBot laat het IP-adres ongemoeid. Pas dit zelf aan bij DuckDNS als het adres van de hoster wijzigt.
 
-## Ik beheer de Linux-host zelf
+## Eigen server met publieke poort 80
+
+Gebruik dit alleen als je zelf de server beheert en je het publieke IP-adres of domein mag gebruiken. Heb je alleen een gedeeld IP-adres met één toegewezen poort? Kies dan DuckDNS.
+
+1. Zet `BENGIE_PUBLIC_URL` op bijvoorbeeld `https://192.0.2.1:30888` of `https://bot.example.org:30888`. Vervang het gereserveerde voorbeeldadres door je eigen publieke IPv4-adres of domein. Controleer bij een domein ook [de IPv6-verwijzing](https://letsencrypt.org/docs/ipv6-support/).
+2. Laat `BENGIE_DUCKDNS_TOKEN`, `BENGIE_TLS_CERT` en `BENGIE_TLS_KEY` leeg. Zet `BENGIE_ACCEPT_LE_TOS=1` als je akkoord gaat met de [voorwaarden van Let’s Encrypt](https://letsencrypt.org/repository/).
+3. Maak naast je dashboardpoort ook **publieke TCP-poort 80** bereikbaar voor [HTTP-01](https://letsencrypt.org/docs/challenge-types/#http-01-challenge). Laat deze route beschikbaar voor vernieuwing. BengieBot luistert voor de controle standaard lokaal op poort 80. Stuur je bijvoorbeeld publieke poort 80 door naar lokale poort 8080, vul dan `BENGIE_HTTP_PORT=8080` in. Let’s Encrypt blijft aan de buitenkant poort 80 gebruiken.
+
+Een [IP-certificaat van Let’s Encrypt](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability) is 160 uur geldig. Houd de server bereikbaar voor automatische vernieuwing.
+
+## Eigen certificaat
+
+Laat de drie velden `BENGIE_DUCKDNS_TOKEN`, `BENGIE_ACCEPT_LE_TOS` en `BENGIE_HTTP_PORT` leeg. Kies een geldig certificaat voor de exacte domeinnaam of het IP-adres in je publieke URL. Plaats de bestanden buiten `dist/`. Vul bijvoorbeeld `BENGIE_TLS_CERT=tls/fullchain.pem` en `BENGIE_TLS_KEY=tls/privkey.pem` in. Regel zelf de vernieuwing en herstart BengieBot na vervanging.
+
+## HTTPS-proxy
+
+Laat `BENGIE_DUCKDNS_TOKEN`, `BENGIE_ACCEPT_LE_TOS`, `BENGIE_HTTP_PORT`, `BENGIE_TLS_CERT` en `BENGIE_TLS_KEY` leeg. Vul het openbare HTTPS-adres van je hoster in bij `BENGIE_PUBLIC_URL`. De proxy handelt HTTPS af en stuurt het verkeer intern naar BengieBot. Stuur je hoster zo nodig dit verzoek.
+
+> Kunnen jullie HTTP naar HTTPS doorsturen, het certificaat automatisch vernieuwen en de achterliggende poort alleen voor de proxy bereikbaar maken? Behoud de Host-header inclusief poort, zet X-Forwarded-Proto op https en sta uploads tot 26 MiB toe. Houd cookies, OAuth-codes en inloggegevens uit de logs en schakel caching voor het dashboard uit.
+
+## HTTPS controleren
+
+1. [Stel de aanmelding in](EGG.md#aanmelden-bij-het-dashboard) en start BengieBot. Bij Discord-login moet de redirect in Discord exact je publieke HTTPS-adres plus `/auth/discord/callback` zijn.
+2. Wacht op `BengieBot klaar` en bij de eerste automatische aanvraag ook op `Certificaat actief`. Open de HTTPS-link in een privévenster en controleer de naam en de poort voordat je inlogt. Negeer geen certificaatwaarschuwingen. Met automatische HTTPS of een eigen certificaat stuurt BengieBot HTTP op dezelfde dashboardpoort door naar de ingestelde HTTPS-URL. Gebruik bij DuckDNS de naam in de HTTPS-link. Het certificaat geldt voor die naam.
+3. Bewaar bij automatische HTTPS de verborgen map `.bengie-tls/` met de sleutels op blijvende opslag in de hoofdmap. Neem die map mee in beveiligde back-ups, updates en verhuizingen. Deel de inhoud met niemand.
+
+**Geen certificaat?** Controleer de eerste fout in de console. Bij DuckDNS controleer je de spelling van de naam, de IPv4, de eventuele IPv6 en of het token bij dat account hoort. DNS-wijzigingen kunnen tijd kosten. Bij HTTP-01 controleer je de doorsturing vanaf publieke poort 80. Vermijd herhaald starten zonder de oorzaak op te lossen in verband met [aanvraaglimieten](https://letsencrypt.org/docs/rate-limits/).
+
+## Voorbeeld voor hosters met Nginx en Certbot
+
+Dit is een alternatief voor hosters die de HTTPS-proxy zelf beheren. Bij de automatische HTTPS-opties hierboven kun je deze stappen overslaan.
 
 Dit voorbeeld gebruikt het gereserveerde voorbeeldadres `192.0.2.1`, een lokale backend op `127.0.0.1:30888`, Nginx en Certbot vanaf 5.4. Vervang het voorbeeldadres en de poort overal. Gebruik een publiek IPv4-adres dat aan de host is toegewezen en waarvoor je bevoegd bent een certificaat aan te vragen.
 

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ChannelType, MessageFlags, PermissionsBitField } from 'discord.js'
+import { ChannelType, MessageFlags, PermissionFlagsBits as P, PermissionsBitField } from 'discord.js'
 import { embed } from '../server/shared.js'
+import { mockCatalog } from '../server/demo.js'
 import {
   action,
   changed,
@@ -24,7 +25,10 @@ function fixture() {
   state.config.welcome.channelId = '20'
   state.config.giveaways.channelId = '20'
   const members = ['Daan', 'Lisa', 'Mila', 'Mo'].map((name, i) => ({ id: String(i + 1), name }))
-  const channels = ['text', 'voice', 'voice', 'voice'].map((type, i) => ({ id: String(i + 20), type }))
+  const channels = ['text', 'voice', 'voice', 'voice', 'category'].map((type, i) => ({
+    id: String(i + 20),
+    type,
+  }))
   const logs = []
   return {
     test: true,
@@ -41,7 +45,10 @@ function fixture() {
       count: 10,
       bots: 2,
       members,
-      channels: channels.map((c) => ({ ...c, name: state.channelNames[c.id] })),
+      channels: [...channels, ...(state.testChannels ?? [])].map((c) => ({
+        ...c,
+        name: state.channelNames[c.id] ?? c.name,
+      })),
       roles: [{ id: '10', name: 'Lid' }, ...state.testRoles],
     }),
   }
@@ -277,6 +284,195 @@ test('Tellers tonen alle leden, mensen en bots, en werken alleen gewijzigde kana
   })
   await ready(live)
   assert.equal(name, 'Bots: 2')
+})
+
+test('Ontbrekende en geblokkeerde kanalen houden een andere teller niet tegen', async () => {
+  const ctx = withDiscordDoubles()
+  const { stats } = ctx.state.config
+  stats.all.channelId = '404'
+  stats.humans.channelId = '22'
+  stats.bots.channelId = '23'
+  let name
+  ctx.channels.set('22', {
+    type: ChannelType.GuildVoice,
+    setName: async () => {
+      throw new Error('Missing Permissions')
+    },
+  })
+  ctx.channels.set('23', {
+    type: ChannelType.GuildVoice,
+    setName: (n) => {
+      name = n
+    },
+  })
+  await assert.rejects(action(ctx, 'stats.sync', {}), /Overige tellers bijgewerkt: 1/)
+  assert.equal(name, 'Bots: 2')
+})
+
+const everyCounter = { keys: ['all', 'humans', 'bots'] }
+function voiceGuild() {
+  const ctx = withDiscordDoubles()
+  const permissions = new PermissionsBitField(['ViewChannel', 'Connect', 'ManageChannels', 'ManageRoles'])
+  ctx.guild.members.me = { id: '108', permissions }
+  ctx.client = { user: { id: '108' } }
+  ctx.channels.set('24', { type: ChannelType.GuildCategory, permissionsFor: () => permissions })
+  ctx.guild.channels.fetch = async () => ctx.channels
+  const created = []
+  ctx.guild.channels.create = async (data) => {
+    const channel = { ...data, id: String(30 + created.length), parentId: data.parent ?? null }
+    created.push(channel)
+    ctx.channels.set(channel.id, channel)
+    return channel
+  }
+  return { ctx, created }
+}
+
+test('Simulator maakt alleen ontbrekende tellers, herstelt verwijderde koppelingen en bewaart de kanaallijst', async () => {
+  const ctx = fixture()
+  delete ctx.state.testChannels // an older saved test environment
+  const { stats } = ctx.state.config
+  stats.all.channelId = '21'
+  stats.humans.channelId = '404'
+  stats.humans.label = 'Zonder bots · {count}'
+  const { channels } = await action(ctx, 'stats.create', { ...everyCounter, categoryId: '24' })
+  assert.deepEqual(
+    channels.map((c) => c.name),
+    ['Zonder bots · 8', 'Bots: 2'],
+  )
+  assert.equal(stats.all.channelId, '21')
+  assert.equal(ctx.state.channelNames['21'], undefined)
+  for (const channel of channels) {
+    assert.equal(stats[channel.key].channelId, channel.id)
+    assert.equal(channel.categoryId, '24')
+    assert.equal(channel.visibility, 'private')
+    assert.equal(ctx.state.managedChannels[channel.id].kind, 'counter')
+    assert.equal(mockCatalog(ctx.state).channels.find((c) => c.id === channel.id).name, channel.name)
+  }
+  assert.deepEqual((await action(ctx, 'stats.create', everyCounter)).channels, [])
+  assert.equal(ctx.state.testChannels.length, 2)
+  stats.humans.label = 'Mensen: {count}'
+  await action(ctx, 'stats.sync', {})
+  assert.equal(mockCatalog(ctx.state).channels.find((c) => c.id === stats.humans.channelId).name, 'Mensen: 8')
+})
+
+test('Losse spraakkanalen werken zonder Serverstats en valideren naam, categorie, zichtbaarheid en gebruikerslimiet', async () => {
+  const ctx = fixture()
+  for (const keys of [[], ['bots', 'bots'], ['robots'], 'all'])
+    await assert.rejects(action(ctx, 'stats.create', { keys }))
+  await assert.rejects(action(ctx, 'stats.create', { ...everyCounter, categoryId: '21' }), /categorie/)
+  for (const options of [
+    { name: '  ' },
+    { name: 'a'.repeat(101) },
+    { name: 'a\nb' },
+    { categoryId: '20' },
+    { visibility: 'open' },
+    { userLimit: 100 },
+    { userLimit: -1 },
+    { userLimit: 1.5 },
+    { userLimit: '2' },
+  ])
+    await assert.rejects(action(ctx, 'voice.create', { name: 'Praat mee', ...options }))
+  ctx.state.config.stats.enabled = false
+  await assert.rejects(action(ctx, 'stats.create', everyCounter), /eerst aan/)
+  const { channel } = await action(ctx, 'voice.create', {
+    name: ' Praat mee ',
+    userLimit: 99,
+    categoryId: '24',
+  })
+  assert.equal(channel.name, 'Praat mee')
+  assert.equal(channel.userLimit, 99)
+  assert.equal(channel.categoryId, '24')
+  assert.equal(ctx.state.managedChannels[channel.id].visibility, 'private')
+  assert.equal(ctx.state.managedChannels[channel.id].kind, 'voice')
+  assert.equal(ctx.state.testChannels.length, 1)
+  assert.ok(everyCounter.keys.every((k) => !ctx.state.config.stats[k].channelId))
+})
+
+test('Discord krijgt expliciete kanaalrechten, alleen bij tellers wordt verbinden voor leden geblokkeerd', async () => {
+  const { ctx, created } = voiceGuild()
+  await action(ctx, 'voice.create', { name: 'Samen spelen', categoryId: '24', userLimit: 6 })
+  await action(ctx, 'voice.create', { name: 'Lobby', visibility: 'public' })
+  await action(ctx, 'stats.create', { keys: ['bots'], visibility: 'public', categoryId: '24' })
+  await action(ctx, 'stats.create', { keys: ['all'] })
+  assert.equal(created.length, 4)
+  assert.equal(created[0].userLimit, 6)
+  assert.equal(created[0].parent, '24')
+  assert.equal(created[1].userLimit, 0)
+  assert.equal(created[1].parent, undefined)
+  assert.equal(created[2].name, 'Bots: 2')
+  assert.equal(ctx.state.config.stats.humans.channelId, '')
+  for (const [i, channel] of created.entries()) {
+    assert.equal(channel.type, ChannelType.GuildVoice)
+    const everyone = channel.permissionOverwrites.find((item) => item.id === ctx.guild.id)
+    const me = channel.permissionOverwrites.find((item) => item.id === ctx.guild.members.me.id)
+    assert.ok(me.allow.includes(P.ViewChannel) && me.allow.includes(P.Connect))
+    const hidden = i === 0 || i === 3
+    assert.equal(everyone.deny.includes(P.ViewChannel), hidden)
+    assert.equal(everyone.allow.includes(P.ViewChannel), !hidden)
+    assert.equal(everyone.deny.includes(P.Connect), i >= 2)
+    assert.equal(ctx.state.managedChannels[channel.id].visibility, hidden ? 'private' : 'public')
+  }
+})
+
+test('Ontbrekende Discord-rechten en een onvolledige ledenlijst blokkeren aanmaak vooraf', async () => {
+  for (const permission of ['Connect', 'ViewChannel', 'ManageRoles', 'ManageChannels']) {
+    const { ctx, created } = voiceGuild()
+    ctx.guild.members.me.permissions.remove(permission)
+    await assert.rejects(action(ctx, 'voice.create', { name: 'Lobby' }), /Kanalen bekijken/)
+    await assert.rejects(action(ctx, 'stats.create', everyCounter), /Kanalen bekijken/)
+    assert.equal(created.length, 0)
+  }
+  const { ctx, created } = voiceGuild()
+  ctx.channels.get('24').permissionsFor = () => new PermissionsBitField()
+  await assert.rejects(action(ctx, 'stats.create', { ...everyCounter, categoryId: '24' }), /categorie/)
+  ctx.guild.memberCount++
+  await assert.rejects(action(ctx, 'stats.create', everyCounter), /onvolledig/)
+  assert.equal(created.length, 0)
+})
+
+test('Een gedeeltelijke Discord-fout behoudt de eerste teller en opnieuw proberen maakt geen duplicaten', async () => {
+  const { ctx, created } = voiceGuild()
+  const create = ctx.guild.channels.create
+  const saved = []
+  ctx.save = () => saved.push(structuredClone(ctx.state))
+  ctx.guild.channels.create = async (options) => {
+    if (created.length === 1) throw Object.assign(new Error('niet tonen'), { status: 403 })
+    return create(options)
+  }
+  await assert.rejects(action(ctx, 'stats.create', everyCounter), /Al aangemaakt en gekoppeld: 1/)
+  const { id } = created[0]
+  assert.equal(saved.at(-1).config.stats.all.channelId, id)
+  assert.equal(saved.at(-1).managedChannels[id].kind, 'counter')
+  assert.equal(ctx.state.config.stats.humans.channelId, '')
+  ctx.guild.channels.create = create
+  const result = await Promise.allSettled([
+    action(ctx, 'stats.create', everyCounter),
+    action(ctx, 'stats.create', everyCounter),
+  ])
+  assert.equal(result.filter((r) => r.status === 'fulfilled').length, 1)
+  assert.equal(created.length, 3)
+  assert.equal((await action(ctx, 'stats.create', everyCounter)).channels.length, 0)
+})
+
+test('Een verloren Discord-antwoord noch een onvolledige cache leidt tot dubbele tellerkanalen', async () => {
+  const { ctx, created } = voiceGuild()
+  const create = ctx.guild.channels.create
+  ctx.guild.channels.create = async (options) => {
+    await create(options)
+    throw new Error('Verbinding weg')
+  }
+  await assert.rejects(action(ctx, 'stats.create', everyCounter), /niet bevestigd/)
+  ctx.guild.channels.create = create
+  await assert.rejects(action(ctx, 'stats.create', everyCounter), /handmatig/)
+  assert.equal(created.length, 1)
+  const channel = created[0]
+  ctx.state.config.stats.all.channelId = channel.id
+  await changed(ctx, 'stats', defaults.stats)
+  assert.deepEqual(ctx.state.pendingCounters, {})
+  ctx.channels.delete(channel.id)
+  ctx.guild.channels.fetch = async () => new Map([[channel.id, channel]])
+  assert.equal((await action(ctx, 'stats.create', { keys: ['all'] })).channels.length, 0)
+  assert.equal(created.length, 1)
 })
 
 test('Onvolledige ledenlijst stelt trekking en aangepaste tellers uit. Offline vertrek corrigeert invites.', async () => {

@@ -188,7 +188,7 @@ function Categories({ c, patch }) {
           <Role
             label="Rol om te taggen bij opening"
             {...field('tagRoleId')}
-            hint="Selecteer deze rol ook bij de teamrollen om toegang te geven."
+            hint="Selecteer deze rol ook bij de teamrollen voor toegang. Voor meldingen moet de rol vermeldbaar zijn of moet BengieBot in het ticket alle rollen mogen vermelden."
           />
           <div className="row split wrap">
             <strong>Intakevragen · {cat.questions.length}/5</strong>

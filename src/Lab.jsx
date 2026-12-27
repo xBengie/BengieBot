@@ -9,6 +9,7 @@ import {
   ThumbsUp,
   Settings,
   ExternalLink,
+  ShieldCheck,
 } from 'lucide-react'
 import {
   useApp,
@@ -40,6 +41,7 @@ export function SettingsPage() {
     adminName,
     savedConnection,
     guildAccess,
+    https,
   } = useApp()
   const [token, tokenSet] = useState(''),
     [id, idSet] = useState('')
@@ -175,6 +177,44 @@ export function SettingsPage() {
               >
                 Bot en dashboard stoppen
               </Btn>
+            </Card>
+          )}
+          {hosted && https && (
+            <Card
+              title="HTTPS"
+              icon={ShieldCheck}
+              extra={
+                <span className="chip">
+                  {https.method === 'proxy'
+                    ? 'Via hoster'
+                    : https.method === 'file'
+                      ? 'Eigen certificaat'
+                      : 'Automatisch'}
+                </span>
+              }
+            >
+              <a href={https.website} className="textlink" style={{ overflowWrap: 'anywhere' }}>
+                {https.website}
+              </a>
+              {https.expires ? (
+                <>
+                  <p>
+                    Let’s Encrypt via {https.method === 'dns-01' ? 'DuckDNS' : 'poort 80'}. Geldig tot{' '}
+                    {new Date(https.expires).toLocaleString('nl-NL')}.
+                  </p>
+                  <small>
+                    Automatisch verlengen vanaf {new Date(https.renew).toLocaleString('nl-NL')}. De bot blijft
+                    online.
+                  </small>
+                  {https.warning && <p role="alert">{https.warning}</p>}
+                </>
+              ) : (
+                <p>
+                  {https.method === 'proxy'
+                    ? 'De HTTPS-proxy verzorgt de beveiligde verbinding. De hoster beheert het certificaat.'
+                    : 'Deze server gebruikt je eigen certificaatbestanden. Herstart na het vervangen van het certificaat.'}
+                </p>
+              )}
             </Card>
           )}
         </div>

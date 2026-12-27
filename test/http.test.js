@@ -68,7 +68,7 @@ test('HTTP-server in testmodus', { timeout: 90_000 }, async (t) => {
     },
   )
   const { url } = await post('upload', form(image))
-  const profile = { name: 'BengieTest', banner: url, avatar: url }
+  const profile = { name: 'BengieTest', banner: url, avatar: url, description: 'Mijn testbot' }
   await t.test(
     'upload wordt gecontroleerd en omgezet naar WebP, waarna het profiel wordt getest',
     async () => {
@@ -81,6 +81,9 @@ test('HTTP-server in testmodus', { timeout: 90_000 }, async (t) => {
       assert.equal(metadata.format, 'webp')
       const saved = await post('config', { key: 'profile', config: profile })
       assert.deepEqual(saved.state.config.profile, profile)
+      const { description, ...oldFields } = profile
+      const olderClient = await post('config', { key: 'profile', config: oldFields })
+      assert.equal(olderClient.state.config.profile.description, description)
       await act('profile.sync')
     },
   )

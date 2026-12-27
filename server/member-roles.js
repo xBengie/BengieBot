@@ -1,4 +1,77 @@
+import { randomInt } from 'node:crypto'
 import { PermissionFlagsBits as Permissions } from 'discord.js'
+import { z } from 'zod'
+import { colorInt, colorSchema } from './shared.js'
+
+const memberRole = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Geef de rol een naam.')
+    .max(100)
+    .regex(/^[^\p{Cc}\u2028\u2029]+$/u, 'Gebruik één regel voor de rolnaam.')
+    .refine(
+      (name) => !/@(?:everyone|here)\b/i.test(name.normalize('NFKC')),
+      'Kies een naam zonder @everyone of @here.',
+    ),
+  color: colorSchema,
+})
+const roleKey = (name) => name.normalize('NFKC').trim().toLowerCase()
+const creating = new WeakMap()
+
+async function discordRoles(ctx) {
+  if (!ctx.guild) throw new Error('Verbind de bot eerst met Discord.')
+  if (!ctx.guild.members.me?.permissions.has(Permissions.ManageRoles))
+    throw new Error('Geef BengieBot de bevoegdheid Rollen beheren.')
+  try {
+    // Include managed roles and roles created after the last gateway update.
+    return [...(await ctx.guild.roles.fetch()).values()]
+  } catch {
+    throw new Error('BengieBot kon de bestaande rollen niet controleren. Probeer het opnieuw.')
+  }
+}
+
+export async function createMemberRole(ctx, input) {
+  const { name, color } = memberRole.parse(input)
+  const key = roleKey(name)
+  const pending = creating.get(ctx) ?? new Set()
+  if (pending.has(key)) throw new Error('BengieBot maakt deze rol al aan.')
+  creating.set(ctx, pending)
+  pending.add(key)
+  try {
+    const roles = ctx.test ? ctx.catalog().roles : await discordRoles(ctx)
+    if (roles.some((role) => roleKey(role.name) === key))
+      throw new Error('Er bestaat al een rol met deze naam. Kies een andere naam.')
+
+    const options = { name, permissions: [], mentionable: false, hoist: false }
+    let roleId
+    if (ctx.test) {
+      if (roles.length >= 250) throw new Error('Het maximum van 250 testrollen is bereikt.')
+      do {
+        roleId = String(randomInt(1e12, 1e13))
+      } while (roles.some((role) => role.id === roleId))
+      ctx.state.testRoles.push({ ...options, id: roleId, color, editable: true })
+      ctx.save()
+    } else {
+      try {
+        const role = await ctx.guild.roles.create({
+          ...options,
+          colors: { primaryColor: colorInt(color) },
+          reason: 'BengieBot · ledenrol via het dashboard',
+        })
+        roleId = role.id
+      } catch {
+        const message = 'Discord heeft de aanmaak niet bevestigd. Controleer de rollen en botrechten.'
+        ctx.log('roles', message, 'warning')
+        throw new Error(message)
+      }
+    }
+    ctx.log('roles', 'Ledenrol aangemaakt · ' + roleId, 'success')
+    return { message: 'Rol ‘' + name + '’ aangemaakt.', roleId }
+  } finally {
+    pending.delete(key)
+  }
+}
 
 const elevated = [
   Permissions.Administrator,

@@ -1260,6 +1260,20 @@ option {
 .profilebox p {
   margin-top: 5px;
 }
+.profilebox .profile-description,
+.profile-current p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.profilebox .profile-description {
+  color: #e6e6e9;
+  margin-top: 16px;
+}
+.profile-current {
+  border-left: 2px solid #f4df47;
+  padding-left: 12px;
+  font-size: 13px;
+}
 .empty {
   font-size: 13px;
   text-align: center;

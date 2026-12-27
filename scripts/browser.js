@@ -76,6 +76,12 @@ try {
   assert.equal(await page.locator('.profilepic').getAttribute('src'), '/bengie-hoofd.png')
   await click('Met jas')
   assert.equal(await page.locator('.profilepic').getAttribute('src'), '/bengie.png')
+  const bio = page.getByLabel('Botbeschrijving', { exact: true })
+  const example = 'Welkom bij BengieBot!\nOpen een ticket voor hulp.'
+  assert.equal(await bio.getAttribute('maxlength'), '400')
+  await bio.fill(example)
+  await page.getByText(example.length + ' / 400 tekens').waitFor()
+  assert.equal(await page.locator('.profile-description').textContent(), example)
   await click('Profiel testen')
   await page.getByText('Profiel getest in de simulator.').waitFor()
   const buffer = await sharp({ create: { width: 125, height: 80, channels: 3, background: '#ff7845' } })
@@ -99,6 +105,14 @@ try {
   await page.locator('.savebar').waitFor({ state: 'hidden' })
   await page.reload()
   await page.locator('.profilepic[src^="/uploads"]').waitFor()
+  assert.equal(await bio.inputValue(), example)
+  await click('Beschrijving wissen')
+  assert.equal(await bio.inputValue(), '')
+  assert.equal(await page.locator('.profile-description').count(), 0)
+  await click('Opslaan')
+  await page.locator('.savebar').waitFor({ state: 'hidden' })
+  await page.reload()
+  assert.equal(await bio.inputValue(), '')
   await go('welcome')
   await page.getByLabel('Titel', { exact: true }).fill('Welkom {user}')
   await click('Randkleur #53ce9e')
@@ -140,6 +154,87 @@ try {
   const updated = (await server.get()).state.panels['embeds:info']
   assert.equal(updated.messageId, original.messageId)
   assert.notEqual(updated.fingerprint, original.fingerprint)
+  await go('stats')
+  const createCounters = page.getByRole('button', { name: 'Tellerkanalen maken', exact: true })
+  const createVoice = page.getByRole('button', { name: 'Spraakkanaal maken', exact: true })
+  const voiceVisibility = page
+    .locator('section.card')
+    .filter({ has: createVoice })
+    .getByLabel('Zichtbaarheid')
+  const counterVisibility = page
+    .locator('section.card')
+    .filter({ has: createCounters })
+    .getByLabel('Zichtbaarheid')
+  const initialStats = (await server.get()).state.config.stats
+  const categoryId = server.initial.catalog.channels.find((ch) => ch.type === 'category').id
+  assert.equal(await createCounters.isDisabled(), true)
+  const humanChannel = page.getByLabel('Leden zonder bots', { exact: true })
+  const botChannel = page.getByLabel('Alleen bots', { exact: true })
+  await humanChannel.selectOption('')
+  await botChannel.selectOption('')
+  await page.getByLabel('Kanaalnaam · Leden zonder bots').fill('Community {count}')
+  const humanSwitch = page.getByRole('switch', { name: 'Leden zonder bots aanmaken' })
+  const botSwitch = page.getByRole('switch', { name: 'Alleen bots aanmaken' })
+  assert.equal(await humanSwitch.isChecked(), true)
+  assert.equal(await botSwitch.isChecked(), true)
+  assert.equal(await counterVisibility.inputValue(), 'private')
+  await botSwitch.click()
+  await page.getByLabel('Categorie voor tellers').selectOption(categoryId)
+  await snap('stats')
+  const createChannel = async (button, type, payload) => {
+    const [response] = await Promise.all([page.waitForResponse(server.base + '/api/action'), button.click()])
+    assert.deepEqual(response.request().postDataJSON(), { type, payload })
+    const json = await response.json()
+    assert.equal(response.status(), 200, json.error)
+    return json
+  }
+  const withHumans = await createChannel(createCounters, 'stats.create', {
+    keys: ['humans'],
+    categoryId,
+    visibility: 'private',
+  })
+  await humanSwitch.waitFor({ state: 'hidden' })
+  assert.deepEqual(withHumans.state.config.stats.all, initialStats.all)
+  assert.equal(withHumans.state.config.stats.bots.channelId, '')
+  assert.equal(withHumans.state.config.stats.humans.label, 'Community {count}')
+  assert.equal(await humanChannel.inputValue(), withHumans.result.channels[0].id)
+  assert.equal(await createCounters.isDisabled(), true)
+  await botSwitch.click()
+  await counterVisibility.selectOption('public')
+  const withBots = await createChannel(createCounters, 'stats.create', {
+    keys: ['bots'],
+    categoryId,
+    visibility: 'public',
+  })
+  await botSwitch.waitFor({ state: 'hidden' })
+  assert.equal(await botChannel.inputValue(), withBots.result.channels[0].id)
+  assert.equal(await createCounters.isDisabled(), true)
+  assert.equal(await createVoice.isDisabled(), true)
+  assert.equal(await voiceVisibility.inputValue(), 'private')
+  const voiceName = page.getByLabel('Naam spraakkanaal')
+  const limit = page.getByLabel('Gebruikerslimiet')
+  await voiceName.fill('  Lounge  ')
+  await limit.fill('100')
+  assert.equal(await createVoice.isDisabled(), true)
+  await limit.fill('7')
+  await page.getByLabel('Categorie voor spraakkanaal').selectOption(categoryId)
+  await voiceVisibility.selectOption('public')
+  const withVoice = await createChannel(createVoice, 'voice.create', {
+    name: 'Lounge',
+    categoryId,
+    userLimit: 7,
+    visibility: 'public',
+  })
+  assert.deepEqual(withVoice.state.config.stats, withBots.state.config.stats)
+  await page.waitForFunction(() => document.querySelector('[aria-label="Naam spraakkanaal"]').value === '')
+  assert.equal(await voiceVisibility.inputValue(), 'private')
+  await page.reload()
+  assert.equal(await humanChannel.inputValue(), withHumans.result.channels[0].id)
+  assert.equal(await botChannel.inputValue(), withBots.result.channels[0].id)
+  assert.equal(
+    await humanChannel.locator('option[value="' + withVoice.result.channel.id + '"]').innerText(),
+    'Lounge',
+  )
   await go('suggestions')
   await click('Goedgekeurd #53ce9e')
   await click('Goedkeuren')
@@ -208,6 +303,40 @@ try {
   await click('Voorbeeldgegevens herstellen')
   await click('Doorgaan')
   await page.getByText('Voorbeeldgegevens hersteld.', { exact: true }).waitFor()
+  await go('welcome')
+  const welcomeChannel = page.getByLabel('Welkomstkanaal', { exact: true })
+  await welcomeChannel.selectOption('')
+  await click('Opslaan')
+  await page.getByRole('button', { name: 'Basis instellen', exact: true }).waitFor()
+  assert.equal(await page.getByLabel('Zichtbaarheid', { exact: true }).inputValue(), 'private')
+  await click('Basis instellen')
+  await click('Doorgaan')
+  await page.getByRole('button', { name: 'Openbaar maken', exact: true }).waitFor()
+  const newChannel = await welcomeChannel.inputValue()
+  assert.ok(newChannel && newChannel !== server.initial.state.config.welcome.channelId)
+  await click('Openbaar maken')
+  await click('Doorgaan')
+  await page.getByRole('button', { name: 'Privé maken', exact: true }).waitFor()
+  assert.equal((await server.get()).state.managedChannels[newChannel].visibility, 'public')
+  await click('Privé maken')
+  await click('Doorgaan')
+  await page.getByRole('button', { name: 'Openbaar maken', exact: true }).waitFor()
+  await go('autorole')
+  await page.getByLabel('Naam nieuwe rol').fill('Spelersgroep')
+  await page.getByLabel('Rolkleur hexcode').fill('#BADDEF')
+  await click('Rol aanmaken')
+  const newRole = page.getByRole('button', { name: 'Spelersgroep', exact: true })
+  await newRole.waitFor()
+  assert.equal(await newRole.getAttribute('aria-pressed'), 'false')
+  await newRole.click()
+  await click('Opslaan')
+  await page.locator('.savebar').waitFor({ state: 'hidden' })
+  const roleResult = await server.get()
+  assert.ok(
+    roleResult.state.config.autorole.roleIds.includes(
+      roleResult.catalog.roles.find((r) => r.name === 'Spelersgroep').id,
+    ),
+  )
   await go('modules')
   const toggle = page.getByRole('switch', { name: 'Welkom' })
   await toggle.click()

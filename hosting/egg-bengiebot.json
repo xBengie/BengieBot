@@ -1,13 +1,13 @@
 {
-  "_comment": "BengieBot 26.0.3 | Eigen Pterodactyl-egg voor een vooraf gebouwde upload.",
+  "_comment": "BengieBot 26.0.4 | Eigen Pterodactyl-egg voor een vooraf gebouwde upload.",
   "meta": {
     "version": "PTDL_v2",
     "update_url": null
   },
   "exported_at": "2026-12-27T00:00:00+00:00",
-  "name": "BengieBot 26.0.3",
+  "name": "BengieBot 26.0.4",
   "author": "bengiebot@example.invalid",
-  "description": "Discord-communitybot met dashboard op één Wings-server. Pak de BengieBot-zip uit in /home/container voor de eerste start. Stel de publieke HTTPS-URL en aanmelding via Discord of een wachtwoord in. Zie hosting/EGG.md.",
+  "description": "Upload de BengieBot-Basis-zip en pak hem uit in /home/container. Stel HTTPS en de aanmelding in en start de server. Met DuckDNS en Let's Encrypt werkt het dashboard op één toegewezen TCP-poort. Zie hosting/EGG.md.",
   "features": [],
   "docker_images": {
     "Node.js 24": "ghcr.io/pterodactyl/yolks:nodejs_24"
@@ -30,12 +30,32 @@
   "variables": [
     {
       "name": "Publieke HTTPS-URL",
-      "description": "Vul hier of in .env het uiteindelijke HTTPS-adres in, zonder pad en met een eventuele afwijkende poort. Gebruik een HTTPS-proxy van je hoster of een geldig certificaat voor je domein of IP-adres.",
+      "description": "Bijvoorbeeld https://jouwnaam.duckdns.org:30888 met je eigen naam en toegewezen poort. Zet bij DuckDNS de IPv4 op het publieke IP van je hoster. Gebruik geen pad of afsluitende slash.",
       "env_variable": "BENGIE_PUBLIC_URL",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|max:512|starts_with:https://",
+      "field_type": "text"
+    },
+    {
+      "name": "DuckDNS-token",
+      "description": "Geheim token van je eigen DuckDNS-account voor HTTPS op één poort. BengieBot gebruikt alleen een tijdelijk TXT-record. Vul ook 1 in bij toestemming voor Let's Encrypt. Laat leeg bij andere HTTPS-methoden.",
+      "env_variable": "BENGIE_DUCKDNS_TOKEN",
+      "default_value": "",
+      "user_viewable": false,
+      "user_editable": false,
+      "rules": "nullable|string|regex:/^[a-zA-Z0-9_-]{16,128}$/D",
+      "field_type": "text"
+    },
+    {
+      "name": "Toestemming voor Let's Encrypt",
+      "description": "Vul 1 in als je akkoord gaat met https://letsencrypt.org/repository/ en automatisch HTTPS wilt. Zonder DuckDNS-token is ook publieke poort 80 nodig. Laat leeg bij een eigen certificaat of HTTPS-proxy.",
+      "env_variable": "BENGIE_ACCEPT_LE_TOS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:0,1",
       "field_type": "text"
     },
     {
@@ -99,8 +119,18 @@
       "field_type": "text"
     },
     {
+      "name": "Lokale HTTP-poort voor validatie",
+      "description": "Laat leeg bij DuckDNS. Alleen voor een eigen server met automatische HTTPS zonder DuckDNS-token. Vul de lokale doelpoort in als publieke TCP-poort 80 wordt doorgestuurd naar een andere poort. Standaard 80.",
+      "env_variable": "BENGIE_HTTP_PORT",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,65535",
+      "field_type": "text"
+    },
+    {
       "name": "TLS-certificaat",
-      "description": "Relatief pad naar de PEM-certificaatketen, bijvoorbeeld tls/fullchain.pem. Laat beide TLS-velden leeg voor HTTPS via een reverse proxy.",
+      "description": "Alleen voor een eigen certificaat. Relatief pad naar de PEM-certificaatketen, bijvoorbeeld tls/fullchain.pem. Laat beide TLS-velden leeg bij automatische HTTPS of een proxy.",
       "env_variable": "BENGIE_TLS_CERT",
       "default_value": "",
       "user_viewable": true,

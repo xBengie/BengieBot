@@ -1,15 +1,16 @@
 {
   "name": "bengiebot",
-  "version": "26.0.3",
+  "version": "26.0.4",
   "bengieRepository": "xBengie/BengieBot",
   "repository": "github:xBengie/BengieBot",
   "description": "BengieBot met lokaal beheerpaneel en Discord-simulator",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-concurrency=2",
     "dev": "node --watch --watch-path=server server/index.js --dev",
     "build": "vite build",
     "start": "node server/index.js",
     "test:ui": "npm run build && node scripts/browser.js",
+    "test:install": "node scripts/installation.js",
     "format": "prettier --write src server scripts test vite.config.js index.html",
     "test:https": "npm run build && node scripts/https.js",
     "release": "npm run build && node scripts/release.js"
@@ -17,6 +18,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "acme-client": "^5.4.0",
     "discord.js": "^14.29.0",
     "express": "^5.3.0",
     "fflate": "^0.8.4",

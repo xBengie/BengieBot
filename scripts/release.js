@@ -98,6 +98,7 @@ const paths = [
   'hosting/egg-bengiebot.json',
   'hosting/EGG.md',
   'hosting/IP-HTTPS.md',
+  'hosting/Instellen.html',
 ]
 for (const dir of ['server', 'test', 'scripts', 'src', 'dist/assets']) {
   assert(lstatSync(dir).isDirectory(), dir)
@@ -122,7 +123,7 @@ for (const path of paths) {
 }
 const sample = parseEnv(files['.env.example'].toString('utf8'))
 for (const [name, value] of Object.entries(sample)) {
-  if (/TOKEN|SECRET|PASSWORD|ADMIN_IDS|CLIENT_ID|GUILD_ID|TLS_KEY/.test(name)) {
+  if (/TOKEN|SECRET|PASSWORD|ADMIN_IDS|CLIENT_ID|GUILD_ID|TLS_KEY|ACCEPT_LE_TOS/.test(name)) {
     assert(!value, 'Laat geheime of persoonlijke velden leeg in .env.example.')
   }
 }
